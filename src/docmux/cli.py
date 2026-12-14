@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from docmux import __version__
+from docmux import __version__, api
+from docmux.errors import DocmuxError
 from docmux.exit_codes import ExitCode
+from docmux.model import Document
 
 CHECK_LEVELS = ("integrity", "dialect", "format")
 TARGET_FORMATS = ("docx", "html", "odt", "rtf", "epub", "pptx", "pdf")
@@ -154,6 +157,117 @@ def _not_implemented(args: argparse.Namespace) -> int:
     return int(ExitCode.NOT_IMPLEMENTED)
 
 
+def _warning_lines(doc: Document) -> list[str]:
+    lines: list[str] = []
+    for loss in doc.manifest.losses:
+        if loss.severity in {"warning", "error"}:
+            where = f" [{loss.where}]" if loss.where else ""
+            message = f": {loss.message}" if loss.message else ""
+            lines.append(f"{loss.code}{where}{message}")
+    lines.extend(doc.manifest.warnings)
+    return lines
+
+
+def _print_read_human(doc: Document, verbose: bool) -> None:
+    if doc.out is None:
+        return
+    source_name = doc.path.name if doc.path is not None else ""
+    md_path = doc.out / str(doc.manifest.output.get("md", ""))
+    if doc.skipped:
+        print(f"read: {source_name} -> {md_path} (up to date)")
+    else:
+        print(f"read: {source_name} -> {md_path}")
+        meta = doc.manifest.adapter
+        print(f"  adapter: {meta.get('name')} {meta.get('version')} ({meta.get('quality')})")
+        stats = doc.manifest.stats
+        print(
+            "  stats: headings {headings}, paragraphs {paragraphs}, tables {tables}, "
+            "images {images}, equations {equations}".format(
+                headings=stats.get("headings", 0),
+                paragraphs=stats.get("paragraphs", 0),
+                tables=stats.get("tables", 0),
+                images=stats.get("images", 0),
+                equations=stats.get("equations", 0),
+            )
+        )
+    for loss in doc.manifest.losses:
+        where = f" at {loss.where}" if loss.where else ""
+        count = f" x{loss.count}" if loss.count != 1 else ""
+        message = f": {loss.message}" if loss.message else ""
+        print(f"  {loss.severity} {loss.code}{count}{where}{message}")
+    for warning in doc.manifest.warnings:
+        print(f"  warning: {warning}")
+    if verbose:
+        print(f"  timing: {doc.manifest.timing_ms} ms")
+
+
+def _cmd_read(args: argparse.Namespace) -> int:
+    doc = api.read(
+        args.source,
+        out=args.out,
+        assets=args.assets,
+        adapter=args.adapter,
+        quality=args.quality,
+        pages=args.pages,
+        slides=args.slides,
+        sheets=args.sheets,
+        images=not args.no_images,
+        track_changes=args.track_changes,
+        encoding=args.encoding,
+        vault=args.vault,
+        timeout=args.timeout,
+        max_pages=args.max_pages,
+        max_rows=args.max_rows,
+        force=args.force,
+    )
+    has_warning = any(loss.severity == "warning" for loss in doc.manifest.losses)
+    code = ExitCode.PARTIAL if has_warning else ExitCode.OK
+    if args.json and doc.out is not None:
+        md_name = str(doc.manifest.output.get("md", ""))
+        result = {
+            "out": str(doc.out),
+            "md": str(doc.out / md_name),
+            "assets": [
+                str(doc.out / str(item)) for item in doc.manifest.output.get("assets") or []
+            ],
+            "manifest": str(doc.out / "manifest.json"),
+            "up_to_date": doc.skipped,
+        }
+        envelope: dict[str, Any] = {
+            "schema": "docmux/cli/1",
+            "command": "read",
+            "ok": True,
+            "result": result,
+            "warnings": _warning_lines(doc),
+            "error": None,
+        }
+        print(json.dumps(envelope, ensure_ascii=False))
+    elif not args.quiet:
+        _print_read_human(doc, args.verbose)
+    return int(code)
+
+
+def _emit_error(args: argparse.Namespace, error: DocmuxError) -> None:
+    if getattr(args, "json", False):
+        envelope: dict[str, Any] = {
+            "schema": "docmux/cli/1",
+            "command": getattr(args, "command", None),
+            "ok": False,
+            "result": None,
+            "warnings": [],
+            "error": {
+                "code": error.code,
+                "message": error.message,
+                "hint": error.hint,
+            },
+        }
+        print(json.dumps(envelope, ensure_ascii=False))
+    elif not getattr(args, "quiet", False):
+        print(f"docmux: error: {error.message}", file=sys.stderr)
+        if error.hint:
+            print(f"hint: {error.hint}", file=sys.stderr)
+
+
 def _common_parent() -> argparse.ArgumentParser:
     parent = argparse.ArgumentParser(add_help=False)
     output = parent.add_mutually_exclusive_group()
@@ -177,7 +291,7 @@ def _add_read(sub: Any, common: argparse.ArgumentParser) -> None:
         parents=[common],
         help="convert a document to md, assets and manifest",
     )
-    parser.set_defaults(handler=_not_implemented)
+    parser.set_defaults(handler=_cmd_read)
     parser.add_argument("source", type=Path, help="input document")
     parser.add_argument("-o", "--out", type=Path, metavar="DIR", help="output hub directory")
     parser.add_argument("--assets", default="assets", metavar="NAME", help="assets directory name")
@@ -416,4 +530,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
-    return int(args.handler(args))
+    try:
+        return int(args.handler(args))
+    except DocmuxError as error:
+        _emit_error(args, error)
+        return int(error.exit_code)
