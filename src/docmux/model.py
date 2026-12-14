@@ -45,6 +45,8 @@ class Document:
     assets: list[Asset]
     manifest: Manifest
     path: Path | None = None
+    out: Path | None = None
+    skipped: bool = False
 
 
 @dataclass(frozen=True)

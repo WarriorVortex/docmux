@@ -40,7 +40,7 @@ dev = [
 docmux = "docmux.cli:main"
 
 [tool.hatch.version]
-path = "src/docmux/__init__.py"
+path = "src/docmux/version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/docmux"]
@@ -63,3 +63,7 @@ python_version = "3.11"
 mypy_path = "src"
 packages = ["docmux"]
 strict = true
+
+[[tool.mypy.overrides]]
+module = ["openpyxl", "openpyxl.*", "docling", "docling.*"]
+ignore_missing_imports = true
