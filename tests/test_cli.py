@@ -40,6 +40,8 @@ def test_read_defaults() -> None:
     assert args.timeout == 300
     assert args.max_pages == 500
     assert args.max_rows == 5000
+    assert args.ocr == "auto"
+    assert args.ocr_lang == "rus+eng"
     assert args.force is False
     assert args.json is False
     assert args.quiet is False
@@ -70,6 +72,10 @@ def test_read_all_options() -> None:
             "all",
             "--encoding",
             "cp1251",
+            "--ocr",
+            "on",
+            "--ocr-lang",
+            "eng",
             "--vault",
             "vault",
             "--timeout",
@@ -92,6 +98,8 @@ def test_read_all_options() -> None:
     assert args.no_images is True
     assert args.track_changes == "all"
     assert args.encoding == "cp1251"
+    assert args.ocr == "on"
+    assert args.ocr_lang == "eng"
     assert args.vault == Path("vault")
     assert args.timeout == 60
     assert args.max_pages == 100

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import shutil
 from pathlib import Path
@@ -15,7 +16,7 @@ from pptx.util import Inches
 from docmux import read
 from docmux.cli import main
 from docmux.dispatch import detect_format
-from docmux.errors import CorruptDocument, DocmuxError, UnsupportedFormat
+from docmux.errors import CorruptDocument, DependencyMissing, DocmuxError, UnsupportedFormat
 from docmux.exit_codes import ExitCode
 from docmux.losses import SEVERITY
 
@@ -81,18 +82,7 @@ def make_xlsx(path: Path) -> Path:
     return path
 
 
-def make_pdf(path: Path, text: str | None = "Hello PDF world") -> Path:
-    content = b""
-    if text is not None:
-        content = b"BT /F1 12 Tf 72 720 Td (" + text.encode("latin-1") + b") Tj ET"
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
-        b"/Resources << /Font << /F1 5 0 R >> >> >>",
-        b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    ]
+def _write_pdf(path: Path, objects: list[bytes]) -> Path:
     data = b"%PDF-1.4\n"
     offsets: list[int] = []
     for index, body in enumerate(objects, start=1):
@@ -108,6 +98,43 @@ def make_pdf(path: Path, text: str | None = "Hello PDF world") -> Path:
     ).encode()
     path.write_bytes(data)
     return path
+
+
+def make_pdf(path: Path, text: str | None = "Hello PDF world") -> Path:
+    content = b""
+    if text is not None:
+        content = b"BT /F1 12 Tf 72 720 Td (" + text.encode("latin-1") + b") Tj ET"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    return _write_pdf(path, objects)
+
+
+def make_pdf_with_image(path: Path) -> Path:
+    buffer = io.BytesIO()
+    Image.new("RGB", (60, 40), (200, 30, 30)).save(buffer, format="JPEG")
+    image_bytes = buffer.getvalue()
+    content = b"q 100 0 0 50 72 600 cm /Im1 Do Q\nBT /F1 12 Tf 72 720 Td (Picture below) Tj ET"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 6 0 R >> /XObject << /Im1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream",
+        b"<< /Type /XObject /Subtype /Image /Width 60 /Height 40 /ColorSpace /DeviceRGB "
+        b"/BitsPerComponent 8 /Filter /DCTDecode /Length "
+        + str(len(image_bytes)).encode()
+        + b" >>\nstream\n"
+        + image_bytes
+        + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    return _write_pdf(path, objects)
 
 
 def test_read_docx(tmp_path: Path) -> None:
@@ -259,12 +286,62 @@ def test_read_pdf(tmp_path: Path) -> None:
     assert doc.manifest.adapter["name"] == "pdfplumber"
     assert doc.manifest.coverage["pages"] == 1
     assert doc.manifest.coverage["pages_with_text"] == 1
+    assert any(loss.code == "headings.none" for loss in doc.manifest.losses)
+
+
+def test_read_pdf_extracts_images(tmp_path: Path) -> None:
+    source = make_pdf_with_image(tmp_path / "lecture.pdf")
+    doc = read(source)
+    out_dir = tmp_path / "lecture"
+    assert "![](assets/img-01.jpg)" in doc.md
+    asset = out_dir / "assets" / "img-01.jpg"
+    assert asset.is_file()
+    assert asset.read_bytes().startswith(b"\xff\xd8")
+    assert doc.manifest.output["assets"] == ["assets/img-01.jpg"]
+    codes = {loss.code for loss in doc.manifest.losses}
+    assert "images.skipped" not in codes
+
+
+def test_read_pdf_no_images(tmp_path: Path) -> None:
+    source = make_pdf_with_image(tmp_path / "lecture.pdf")
+    doc = read(source, images=False)
+    assert doc.assets == []
+    assert "![" not in doc.md
+    skipped = next(loss for loss in doc.manifest.losses if loss.code == "images.skipped")
+    assert skipped.count == 1
 
 
 def test_read_scanned_pdf_fails(tmp_path: Path) -> None:
     source = make_pdf(tmp_path / "scan.pdf", text=None)
     with pytest.raises(CorruptDocument, match="no text layer"):
         read(source)
+
+
+def test_read_scanned_pdf_uses_ocr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = make_pdf(tmp_path / "scan.pdf", text=None)
+    monkeypatch.setattr("docmux.transforms.ocr.is_available", lambda: True)
+    monkeypatch.setattr("docmux.transforms.ocr.image_to_text", lambda image, lang: "OCR text")
+    doc = read(source)
+    assert "OCR text" in doc.md
+    assert doc.manifest.coverage["pages_ocr"] == 1
+    loss = next(item for item in doc.manifest.losses if item.code == "pdf.ocr")
+    assert loss.severity == "info"
+    assert loss.count == 1
+
+
+def test_read_scanned_pdf_requires_ocr_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = make_pdf(tmp_path / "scan.pdf", text=None)
+    monkeypatch.setattr("docmux.transforms.ocr.is_available", lambda: False)
+    with pytest.raises(DependencyMissing, match="OCR is not available"):
+        read(source, ocr="on")
+
+
+def test_read_scanned_pdf_ocr_off(tmp_path: Path) -> None:
+    source = make_pdf(tmp_path / "scan.pdf", text=None)
+    with pytest.raises(CorruptDocument, match="no text layer"):
+        read(source, ocr="off")
 
 
 def test_read_markdown_normalizes(tmp_path: Path) -> None:
