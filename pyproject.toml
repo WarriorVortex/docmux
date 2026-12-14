@@ -29,6 +29,7 @@ dependencies = [
 [project.optional-dependencies]
 pdf-layout = ["docling>=2"]
 word = ["pywin32; sys_platform == 'win32'"]
+ocr = ["pytesseract>=0.3"]
 dev = [
     "pytest>=8",
     "pytest-cov>=5",
@@ -65,5 +66,5 @@ packages = ["docmux"]
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["openpyxl", "openpyxl.*", "docling", "docling.*"]
+module = ["openpyxl", "openpyxl.*", "docling", "docling.*", "pytesseract"]
 ignore_missing_imports = true

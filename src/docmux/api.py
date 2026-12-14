@@ -105,6 +105,8 @@ def _options_snapshot(
     max_pages: int,
     max_rows: int,
     assets: str,
+    ocr: str,
+    ocr_lang: str,
 ) -> dict[str, Any]:
     return {
         "quality": quality,
@@ -119,6 +121,8 @@ def _options_snapshot(
         "max_pages": max_pages,
         "max_rows": max_rows,
         "assets": assets,
+        "ocr": ocr,
+        "ocr_lang": ocr_lang,
     }
 
 
@@ -215,6 +219,8 @@ def read(
     timeout: int = 300,
     max_pages: int = 500,
     max_rows: int = 5000,
+    ocr: str = "auto",
+    ocr_lang: str = "rus+eng",
     force: bool = False,
 ) -> Document:
     started = time.perf_counter()
@@ -247,6 +253,8 @@ def read(
         max_pages=max_pages,
         max_rows=max_rows,
         assets=assets_name,
+        ocr=ocr,
+        ocr_lang=ocr_lang,
     )
     digest = _sha256(src)
     manifest_path = out_dir / "manifest.json"
@@ -292,17 +300,19 @@ def read(
         assets_dir=assets_dir,
         assets_name=assets_name,
         format=fmt,
+        ocr=ocr,
+        ocr_lang=ocr_lang,
     )
     result = adapter_obj.read(src, read_options)
     md_text = result.md
     stats = compute_stats(md_text)
     losses = list(result.manifest.losses)
     all_warnings = [*warnings, *result.manifest.warnings]
-    if fmt in {"docx", "odt", "rtf", "epub"} and stats["headings"] == 0:
+    if stats["headings"] == 0:
         losses.append(
             make_loss(
                 "headings.none",
-                message=f"{fmt} has no Heading styles; markdown structure is flat",
+                message=f"{fmt}: no headings found; markdown structure is flat",
             )
         )
 

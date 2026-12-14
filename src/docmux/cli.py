@@ -218,6 +218,8 @@ def _cmd_read(args: argparse.Namespace) -> int:
         timeout=args.timeout,
         max_pages=args.max_pages,
         max_rows=args.max_rows,
+        ocr=args.ocr,
+        ocr_lang=args.ocr_lang,
         force=args.force,
     )
     has_warning = any(loss.severity == "warning" for loss in doc.manifest.losses)
@@ -308,6 +310,8 @@ def _add_read(sub: Any, common: argparse.ArgumentParser) -> None:
         default="accept",
     )
     parser.add_argument("--encoding", choices=("auto", "utf-8", "cp1251"), default="auto")
+    parser.add_argument("--ocr", choices=("auto", "on", "off"), default="auto")
+    parser.add_argument("--ocr-lang", dest="ocr_lang", default="rus+eng", metavar="LANGS")
     parser.add_argument("--vault", type=Path, metavar="DIR")
     parser.add_argument("--timeout", type=_positive_int, default=300, metavar="SEC")
     parser.add_argument(
