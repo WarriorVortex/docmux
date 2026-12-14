@@ -20,6 +20,9 @@ class ReadOptions:
     timeout: int = 300
     max_pages: int = 500
     max_rows: int = 5000
+    assets_dir: Path | None = None
+    assets_name: str = "assets"
+    format: str | None = None
 
 
 @runtime_checkable
