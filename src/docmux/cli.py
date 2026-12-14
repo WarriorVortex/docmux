@@ -1,0 +1,419 @@
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+from docmux import __version__
+from docmux.exit_codes import ExitCode
+
+CHECK_LEVELS = ("integrity", "dialect", "format")
+TARGET_FORMATS = ("docx", "html", "odt", "rtf", "epub", "pptx", "pdf")
+FONT_FLAGS = ("bold", "italic")
+DIMENSION_PATTERN = re.compile(r"^\d+(?:\.\d+)?(?:cm|px)$")
+RANGE_PATTERN = re.compile(r"^\d+(?:-\d*)?(?:,\d+(?:-\d*)?)*$")
+
+
+def _positive_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected integer, got {value!r}") from None
+    if number <= 0:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return number
+
+
+def _page_range(value: str) -> str:
+    if not RANGE_PATTERN.match(value):
+        raise argparse.ArgumentTypeError(f"invalid range {value!r}; expected e.g. 1-3,7,10-")
+    return value
+
+
+def _csv_tokens(value: str) -> tuple[str, ...]:
+    tokens = tuple(part.strip() for part in value.split(",") if part.strip())
+    if not tokens:
+        raise argparse.ArgumentTypeError("expected a non-empty comma-separated list")
+    return tokens
+
+
+def _check_levels(value: str) -> tuple[str, ...]:
+    tokens = _csv_tokens(value)
+    unknown = [token for token in tokens if token not in CHECK_LEVELS]
+    if unknown:
+        raise argparse.ArgumentTypeError(f"unknown check level: {', '.join(unknown)}")
+    return tokens
+
+
+def _margins(value: str) -> tuple[float, float, float, float]:
+    parts = value.split("/")
+    if len(parts) != 4:
+        raise argparse.ArgumentTypeError("expected left/top/right/bottom")
+    try:
+        numbers = tuple(float(part) for part in parts)
+    except ValueError:
+        raise argparse.ArgumentTypeError("margins must be numbers") from None
+    if any(number <= 0 or number > 10 for number in numbers):
+        raise argparse.ArgumentTypeError("margins must be within (0, 10] cm")
+    return (numbers[0], numbers[1], numbers[2], numbers[3])
+
+
+def _image_width(value: str) -> tuple[int, str]:
+    match = re.fullmatch(r"(\d+)=(.+)", value.strip())
+    if match is None:
+        raise argparse.ArgumentTypeError("expected N=WIDTH, e.g. 3=12cm")
+    index = int(match.group(1))
+    width = match.group(2).strip()
+    if index <= 0:
+        raise argparse.ArgumentTypeError("image index must be positive")
+    if not DIMENSION_PATTERN.match(width):
+        raise argparse.ArgumentTypeError("width must be like 12cm or 300px")
+    return index, width
+
+
+def _table_borders(value: str) -> tuple[int | str, float]:
+    match = re.fullmatch(r"(\d+|all)=(\d+(?:\.\d+)?)pt", value.strip())
+    if match is None:
+        raise argparse.ArgumentTypeError("expected N=P or all=P, e.g. 2=0.5pt")
+    width = float(match.group(2))
+    if width <= 0 or width > 3:
+        raise argparse.ArgumentTypeError("border width must be within (0, 3] pt")
+    if match.group(1) == "all":
+        return ("all", width)
+    index = int(match.group(1))
+    if index <= 0:
+        raise argparse.ArgumentTypeError("table index must be positive")
+    return (index, width)
+
+
+def _repeat_header(value: str) -> tuple[int, bool]:
+    match = re.fullmatch(r"(\d+)=(on|off)", value.strip())
+    if match is None:
+        raise argparse.ArgumentTypeError("expected N=on or N=off")
+    index = int(match.group(1))
+    if index <= 0:
+        raise argparse.ArgumentTypeError("table index must be positive")
+    return (index, match.group(2) == "on")
+
+
+def _replace(value: str) -> tuple[str, str]:
+    if "=>" not in value:
+        raise argparse.ArgumentTypeError("expected OLD=>NEW")
+    old, new = value.split("=>", 1)
+    if not old:
+        raise argparse.ArgumentTypeError("OLD must not be empty")
+    return (old, new)
+
+
+def _font(value: str) -> tuple[str, str, float, tuple[str, ...]]:
+    match = re.fullmatch(
+        r"(?P<style>[^=]+)=(?P<family>[^,]+),(?P<size>\d+(?:\.\d+)?)(?:,(?P<flags>[a-z,]+))?",
+        value.strip(),
+    )
+    if match is None:
+        raise argparse.ArgumentTypeError("expected STYLE=FAMILY,SIZE[,bold][,italic]")
+    flags = tuple(part for part in (match.group("flags") or "").split(",") if part)
+    unknown = [flag for flag in flags if flag not in FONT_FLAGS]
+    if unknown:
+        raise argparse.ArgumentTypeError(f"unknown font flag: {', '.join(unknown)}")
+    return (
+        match.group("style").strip(),
+        match.group("family").strip(),
+        float(match.group("size")),
+        flags,
+    )
+
+
+def _key_value(value: str) -> tuple[str, str]:
+    if "=" not in value:
+        raise argparse.ArgumentTypeError("expected KEY=VALUE")
+    key, item = value.split("=", 1)
+    if not key.strip():
+        raise argparse.ArgumentTypeError("KEY must not be empty")
+    return (key.strip(), item)
+
+
+class _ExtendLevels(argparse.Action):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        current: list[str] = list(getattr(namespace, self.dest, None) or [])
+        current.extend(values)
+        setattr(namespace, self.dest, current)
+
+
+def _not_implemented(args: argparse.Namespace) -> int:
+    print(f"docmux: command '{args.command}' is not implemented yet", file=sys.stderr)
+    return int(ExitCode.NOT_IMPLEMENTED)
+
+
+def _common_parent() -> argparse.ArgumentParser:
+    parent = argparse.ArgumentParser(add_help=False)
+    output = parent.add_mutually_exclusive_group()
+    output.add_argument(
+        "--json",
+        action="store_true",
+        help="emit a machine-readable JSON envelope on stdout",
+    )
+    output.add_argument("--quiet", action="store_true", help="suppress non-error output")
+    parent.add_argument(
+        "--verbose",
+        action="store_true",
+        help="show adapter, timings and tool versions",
+    )
+    return parent
+
+
+def _add_read(sub: Any, common: argparse.ArgumentParser) -> None:
+    parser = sub.add_parser(
+        "read",
+        parents=[common],
+        help="convert a document to md, assets and manifest",
+    )
+    parser.set_defaults(handler=_not_implemented)
+    parser.add_argument("source", type=Path, help="input document")
+    parser.add_argument("-o", "--out", type=Path, metavar="DIR", help="output hub directory")
+    parser.add_argument("--assets", default="assets", metavar="NAME", help="assets directory name")
+    parser.add_argument("--adapter", default="auto", metavar="NAME", help="force an adapter")
+    parser.add_argument("--quality", choices=("standard", "high"), default="standard")
+    parser.add_argument("--pages", type=_page_range, metavar="RANGE")
+    parser.add_argument("--slides", type=_page_range, metavar="RANGE")
+    parser.add_argument("--sheets", type=_csv_tokens, metavar="LIST")
+    parser.add_argument("--no-images", action="store_true", help="skip image extraction")
+    parser.add_argument(
+        "--track-changes",
+        dest="track_changes",
+        choices=("accept", "all", "reject"),
+        default="accept",
+    )
+    parser.add_argument("--encoding", choices=("auto", "utf-8", "cp1251"), default="auto")
+    parser.add_argument("--vault", type=Path, metavar="DIR")
+    parser.add_argument("--timeout", type=_positive_int, default=300, metavar="SEC")
+    parser.add_argument(
+        "--max-pages", dest="max_pages", type=_positive_int, default=500, metavar="N"
+    )
+    parser.add_argument(
+        "--max-rows", dest="max_rows", type=_positive_int, default=5000, metavar="N"
+    )
+    parser.add_argument("--force", action="store_true", help="re-read and overwrite the hub")
+
+
+def _add_check(sub: Any, common: argparse.ArgumentParser) -> None:
+    parser = sub.add_parser(
+        "check",
+        parents=[common],
+        help="validate a document, markdown file or hub",
+    )
+    parser.set_defaults(handler=_not_implemented)
+    parser.add_argument("target", type=Path, help="docx, md or hub directory")
+    parser.add_argument(
+        "--only",
+        dest="only",
+        action=_ExtendLevels,
+        type=_check_levels,
+        default=None,
+        metavar="LEVELS",
+        help="comma-separated levels: integrity, dialect, format",
+    )
+    parser.add_argument("--profile", metavar="NAME|PATH")
+    parser.add_argument("--max-findings", dest="max_findings", type=_positive_int, default=100)
+    parser.add_argument("--warnings-as-errors", dest="warnings_as_errors", action="store_true")
+
+
+def _add_edit(sub: Any, common: argparse.ArgumentParser) -> None:
+    parser = sub.add_parser(
+        "edit",
+        parents=[common],
+        help="edit a docx without rebuilding it",
+    )
+    parser.set_defaults(handler=_not_implemented)
+    parser.add_argument("source", type=Path, help="input docx")
+    parser.add_argument("-o", "--out", type=Path, metavar="OUT", help="output docx")
+    parser.add_argument("--in-place", dest="in_place", action="store_true")
+    parser.add_argument("--margins", type=_margins, metavar="L/T/R/B")
+    parser.add_argument(
+        "--image-width",
+        dest="image_width",
+        action="append",
+        type=_image_width,
+        default=[],
+        metavar="N=W",
+    )
+    parser.add_argument(
+        "--table-borders",
+        dest="table_borders",
+        action="append",
+        type=_table_borders,
+        default=[],
+        metavar="N=P|all=P",
+    )
+    parser.add_argument(
+        "--repeat-header",
+        dest="repeat_header",
+        action="append",
+        type=_repeat_header,
+        default=[],
+        metavar="N=on|off",
+    )
+    parser.add_argument(
+        "--replace",
+        action="append",
+        type=_replace,
+        default=[],
+        metavar="OLD=>NEW",
+    )
+    parser.add_argument(
+        "--font",
+        action="append",
+        type=_font,
+        default=[],
+        metavar="STYLE=SPEC",
+    )
+    parser.add_argument("--dry-run", dest="dry_run", action="store_true")
+    parser.add_argument("--no-backup", dest="no_backup", action="store_true")
+    parser.add_argument("--no-validate", dest="no_validate", action="store_true")
+    parser.add_argument("--profile", metavar="NAME|PATH")
+
+
+def _add_create(sub: Any, common: argparse.ArgumentParser) -> None:
+    parser = sub.add_parser(
+        "create",
+        parents=[common],
+        help="build a document from markdown",
+    )
+    parser.set_defaults(handler=_not_implemented)
+    parser.add_argument("source", type=Path, help="input markdown file")
+    parser.add_argument("-o", "--out", type=Path, metavar="OUT", help="output file")
+    parser.add_argument("--to", dest="to", choices=TARGET_FORMATS)
+    parser.add_argument("--profile", default="report", metavar="NAME|PATH")
+    parser.add_argument(
+        "--dialect",
+        choices=("auto", "gfm", "obsidian", "authoring"),
+        default="auto",
+    )
+    parser.add_argument("--typography", action="store_true")
+    parser.add_argument(
+        "--asset-path",
+        dest="asset_path",
+        action="append",
+        type=Path,
+        default=[],
+        metavar="DIR",
+    )
+    parser.add_argument(
+        "--metadata",
+        action="append",
+        type=_key_value,
+        default=[],
+        metavar="K=V",
+    )
+    parser.add_argument(
+        "--pdf-engine",
+        dest="pdf_engine",
+        choices=("direct", "docx"),
+        default="direct",
+    )
+    parser.add_argument("--keep-docx", dest="keep_docx", action="store_true")
+    parser.add_argument("--no-validate", dest="no_validate", action="store_true")
+    parser.add_argument("--force", action="store_true", help="overwrite the output file")
+
+
+def _add_inspect(sub: Any, common: argparse.ArgumentParser) -> None:
+    parser = sub.add_parser("inspect", parents=[common], help="inspect docx semantics")
+    parser.set_defaults(handler=_not_implemented)
+    parser.add_argument("source", type=Path, help="input docx")
+    parser.add_argument(
+        "--view",
+        required=True,
+        choices=("structure", "styles", "layout", "tables", "media", "math"),
+    )
+    parser.add_argument("--select", metavar="PATH")
+    parser.add_argument("--table", type=_positive_int, metavar="N")
+    parser.add_argument("--max-items", dest="max_items", type=_positive_int, default=50)
+
+
+def _add_deps(sub: Any, common: argparse.ArgumentParser) -> None:
+    parser = sub.add_parser("deps", parents=[common], help="check the runtime environment")
+    parser.set_defaults(handler=_not_implemented)
+
+
+def _add_profiles(sub: Any, common: argparse.ArgumentParser) -> None:
+    parser = sub.add_parser("profiles", help="inspect format profiles")
+    profiles = parser.add_subparsers(dest="profiles_command", required=True)
+    show = profiles.add_parser("show", parents=[common], help="show the effective profile")
+    show.set_defaults(handler=_not_implemented)
+    show.add_argument("name", metavar="NAME")
+
+
+def _add_skill(sub: Any, common: argparse.ArgumentParser) -> None:
+    parser = sub.add_parser("skill", help="manage the docs skill")
+    commands = parser.add_subparsers(dest="skill_command", required=True)
+    install = commands.add_parser("install", parents=[common], help="install the docs skill")
+    install.set_defaults(handler=_not_implemented)
+    install.add_argument("--dest", type=Path, metavar="DIR")
+    install.add_argument("--force", action="store_true")
+    check = commands.add_parser("check", parents=[common], help="verify the skill and environment")
+    check.set_defaults(handler=_not_implemented)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="docmux",
+        description="Convert documents to readable Markdown and build documents from Markdown.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+    common = _common_parent()
+    _add_read(sub, common)
+    _add_check(sub, common)
+    _add_edit(sub, common)
+    _add_create(sub, common)
+    _add_inspect(sub, common)
+    _add_deps(sub, common)
+    _add_profiles(sub, common)
+    _add_skill(sub, common)
+    return parser
+
+
+def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    command = args.command
+    if command == "edit":
+        has_operation = (
+            args.margins is not None
+            or bool(args.image_width)
+            or bool(args.table_borders)
+            or bool(args.repeat_header)
+            or bool(args.replace)
+            or bool(args.font)
+        )
+        if not has_operation:
+            parser.error("edit: at least one operation is required")
+        if bool(args.out) == bool(args.in_place):
+            parser.error("edit: specify exactly one of --out or --in-place")
+    elif command == "create":
+        suffix = args.out.suffix.lower().lstrip(".") if args.out is not None else ""
+        if args.to is None:
+            if suffix and suffix not in TARGET_FORMATS:
+                parser.error(f"create: unsupported output extension '.{suffix}'")
+            args.to = suffix or "docx"
+        elif suffix and suffix != args.to:
+            parser.error(f"create: --to {args.to} does not match output extension '.{suffix}'")
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    _validate(parser, args)
+    return args
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    return int(args.handler(args))
