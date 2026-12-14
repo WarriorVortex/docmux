@@ -25,6 +25,7 @@ SEVERITY: Final[dict[str, str]] = {
     "pdf.layout": "warning",
     "pdf.tables": "warning",
     "pdf.scanned": "error",
+    "pdf.ocr": "info",
     "links.wikilink": "info",
     "links.block": "info",
     "obsidian.callout": "info",

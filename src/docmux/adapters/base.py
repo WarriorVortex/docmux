@@ -23,6 +23,8 @@ class ReadOptions:
     assets_dir: Path | None = None
     assets_name: str = "assets"
     format: str | None = None
+    ocr: str = "auto"
+    ocr_lang: str = "rus+eng"
 
 
 @runtime_checkable
