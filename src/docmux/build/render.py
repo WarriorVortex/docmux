@@ -42,19 +42,11 @@ def plain_inlines(inlines: list[dict[str, Any]]) -> str:
             parts.append(str(content))
         elif kind in {"Space", "SoftBreak", "LineBreak"}:
             parts.append(" ")
-        elif kind == "Code":
-            parts.append(str(content[1]))
-        elif kind == "Math":
+        elif kind in {"Code", "Math"}:
             parts.append(str(content[1]))
         elif kind in PLAIN_WRAPPERS:
             parts.append(plain_inlines(content))
-        elif kind == "Span":
-            parts.append(plain_inlines(content[1]))
-        elif kind == "Link":
-            parts.append(plain_inlines(content[1]))
-        elif kind == "Image":
-            parts.append(plain_inlines(content[1]))
-        elif kind == "Quoted":
+        elif kind in {"Span", "Link", "Image", "Quoted"}:
             parts.append(plain_inlines(content[1]))
         elif kind == "Note":
             parts.append(plain_blocks(content))
@@ -533,9 +525,7 @@ class DocxWriter:
                 if fmt in {"tex", "latex"}:
                     self._add_run(paragraph, str(raw), bold=bold, italic=italic)
                 else:
-                    self.losses.append(
-                        make_loss("html.raw", message=f"raw {fmt} inline dropped")
-                    )
+                    self.losses.append(make_loss("html.raw", message=f"raw {fmt} inline dropped"))
 
     def _image_width_cm(self, path: Path, width_spec: str | None) -> float:
         if width_spec:
@@ -738,9 +728,7 @@ class DocxWriter:
                 is_header = row_index < header_count
                 cell_paragraph = cell.paragraphs[0]
                 cell_paragraph.style = (
-                    "DocmuxTableHeader"
-                    if is_header and header_bold
-                    else "DocmuxTableText"
+                    "DocmuxTableHeader" if is_header and header_bold else "DocmuxTableText"
                 )
                 first = True
                 for content_block in cell_content:
@@ -777,11 +765,7 @@ class DocxWriter:
             block = blocks[index]
             kind = block.get("t")
             content: Any = block.get("c")
-            if (
-                kind == "Para"
-                and index + 1 < len(blocks)
-                and blocks[index + 1].get("t") == "Table"
-            ):
+            if kind == "Para" and index + 1 < len(blocks) and blocks[index + 1].get("t") == "Table":
                 text = plain_inlines(content).strip()
                 if text.startswith("Таблица"):
                     self._render_table(blocks[index + 1], caption_text=text)
@@ -815,9 +799,7 @@ class DocxWriter:
                         paragraph.paragraph_format.left_indent = Cm(indent)
                     paragraph.add_run(str(raw))
                 else:
-                    self.losses.append(
-                        make_loss("html.raw", message=f"raw {fmt} block dropped")
-                    )
+                    self.losses.append(make_loss("html.raw", message=f"raw {fmt} block dropped"))
             elif kind in {"HorizontalRule", "Null"}:
                 pass
             else:
