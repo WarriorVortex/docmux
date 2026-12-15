@@ -359,6 +359,40 @@ def test_profiles_requires_subcommand() -> None:
     assert exc.value.code == ExitCode.USAGE
 
 
+def test_version_command_human(capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["version"])
+    assert code == ExitCode.OK
+    output = capsys.readouterr().out
+    assert f"docmux {__version__}" in output
+    assert "md/1" in output
+    assert "manifest/1" in output
+
+
+def test_version_command_json(capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["version", "--json"])
+    assert code == ExitCode.OK
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["schema"] == "docmux/cli/1"
+    assert payload["command"] == "version"
+    assert payload["ok"] is True
+    result = payload["result"]
+    assert result["version"] == __version__
+    assert result["contracts"] == {
+        "md": "md/1",
+        "manifest": "manifest/1",
+        "cli": "cli/1",
+        "profile": "profile/1",
+    }
+
+
+def test_version_command_quiet(capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["version", "--quiet"])
+    assert code == ExitCode.OK
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
+
+
 def test_unimplemented_command_reports_and_fails(capsys: pytest.CaptureFixture[str]) -> None:
     code = main(["edit", "in.docx", "-o", "out.docx", "--replace", "a=>b"])
     assert code == ExitCode.NOT_IMPLEMENTED

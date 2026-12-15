@@ -9,7 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from docmux import __version__, api
-from docmux.contracts import CLI_SCHEMA, CONTRACTS
+from docmux.contracts import (
+    CLI_SCHEMA,
+    CONTRACT_CLI,
+    CONTRACT_MANIFEST,
+    CONTRACT_MD,
+    CONTRACT_PROFILE,
+    CONTRACTS,
+)
 from docmux.errors import DocmuxError
 from docmux.exit_codes import ExitCode
 from docmux.model import BuildResult, Document, Loss
@@ -503,6 +510,32 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     return int(ExitCode.OK)
 
 
+def _cmd_version(args: argparse.Namespace) -> int:
+    result = {
+        "version": __version__,
+        "contracts": {
+            "md": CONTRACT_MD,
+            "manifest": CONTRACT_MANIFEST,
+            "cli": CONTRACT_CLI,
+            "profile": CONTRACT_PROFILE,
+        },
+    }
+    if args.json:
+        envelope: dict[str, Any] = {
+            "schema": CLI_SCHEMA,
+            "command": "version",
+            "ok": True,
+            "result": result,
+            "warnings": [],
+            "error": None,
+        }
+        print(json.dumps(envelope, ensure_ascii=False))
+    elif not args.quiet:
+        print(f"docmux {__version__}")
+        print("contracts: " + ", ".join(CONTRACTS))
+    return int(ExitCode.OK)
+
+
 def _emit_error(args: argparse.Namespace, error: DocmuxError) -> None:
     if getattr(args, "json", False):
         envelope: dict[str, Any] = {
@@ -716,6 +749,11 @@ def _add_deps(sub: Any, common: argparse.ArgumentParser) -> None:
     parser.set_defaults(handler=_cmd_deps)
 
 
+def _add_version(sub: Any, common: argparse.ArgumentParser) -> None:
+    parser = sub.add_parser("version", parents=[common], help="show package and contract versions")
+    parser.set_defaults(handler=_cmd_version)
+
+
 def _add_profiles(sub: Any, common: argparse.ArgumentParser) -> None:
     parser = sub.add_parser("profiles", help="inspect format profiles")
     profiles = parser.add_subparsers(dest="profiles_command", required=True)
@@ -742,6 +780,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_create(sub, common)
     _add_inspect(sub, common)
     _add_deps(sub, common)
+    _add_version(sub, common)
     _add_profiles(sub, common)
     return parser
 
