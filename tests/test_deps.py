@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from docmux import api
+from docmux.build.profile import load_profile
+from docmux.cli import main
+from docmux.deps import DependencyCheck
+from docmux.errors import DocmuxError
+from docmux.exit_codes import ExitCode
+
+
+def test_deps_contains_pandoc() -> None:
+    checks = api.deps()
+    by_name = {check.name: check for check in checks}
+    assert {"pandoc", "browser", "word", "docling", "tesseract"} <= set(by_name)
+    assert by_name["pandoc"].required is True
+    assert by_name["pandoc"].available is True
+    assert by_name["browser"].required is False
+    assert set(by_name["pandoc"].to_dict()) >= {"name", "required", "available"}
+
+
+def test_cli_deps_json(capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["deps", "--json"])
+    assert code == ExitCode.OK
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["schema"] == "docmux/cli/1"
+    assert payload["command"] == "deps"
+    assert payload["ok"] is True
+    names = [item["name"] for item in payload["result"]["checks"]]
+    assert "pandoc" in names
+
+
+def test_cli_deps_missing_required(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = [DependencyCheck("pandoc", True, False, hint="install pandoc")]
+    monkeypatch.setattr("docmux.api.deps", lambda: missing)
+    code = main(["deps"])
+    assert code == ExitCode.DEPENDENCY
+    assert "missing" in capsys.readouterr().out
+
+    code = main(["deps", "--json"])
+    assert code == ExitCode.DEPENDENCY
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False
+    assert payload["error"]["code"] == "dependency_missing"
+
+
+def test_profiles_show_json(capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["profiles", "show", "report", "--json"])
+    assert code == ExitCode.OK
+    payload = json.loads(capsys.readouterr().out)
+    profile = payload["result"]["profile"]
+    assert profile["page"]["margin_left_cm"] == 2.5
+    assert profile["fonts"]["body"] == "Times New Roman"
+    assert profile["schema"] == "docmux/profile/1"
+
+
+def test_profiles_show_human(capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["profiles", "show", "report"])
+    assert code == ExitCode.OK
+    output = capsys.readouterr().out
+    assert "[page]" in output
+    assert "margin_left_cm = 2.5" in output
+
+
+def test_profiles_missing(capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["profiles", "show", "absent"])
+    assert code == ExitCode.DEPENDENCY
+    assert "profile not found" in capsys.readouterr().err
+
+
+def test_profile_custom_merge(tmp_path: Path) -> None:
+    path = tmp_path / "custom.toml"
+    path.write_text("[page]\nmargin_left_cm = 3.0\n", encoding="utf-8")
+    profile = load_profile(str(path))
+    assert profile["page"]["margin_left_cm"] == 3.0
+    assert profile["page"]["margin_right_cm"] == 1.0
+    assert profile["name"] == "report"
+
+
+def test_profile_unknown_key(tmp_path: Path) -> None:
+    path = tmp_path / "custom.toml"
+    path.write_text("[page]\nmystery = 1\n", encoding="utf-8")
+    with pytest.raises(DocmuxError, match="unknown profile key"):
+        load_profile(str(path))
