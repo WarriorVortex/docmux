@@ -13,6 +13,7 @@ from docmux.errors import CorruptDocument, DependencyMissing, DocmuxError
 from docmux.losses import make_loss
 from docmux.model import Document, Loss, Manifest
 from docmux.transforms.assets import AssetSink
+from docmux.transforms.html_tables import convert_html_tables
 
 PANDOC_FORMATS = frozenset({"docx", "odt", "html", "htm", "rtf", "epub"})
 IMG_TAG_RE = re.compile(r"<img\b([^>]*?)/?>", re.IGNORECASE | re.DOTALL)
@@ -120,6 +121,7 @@ def _rewrite_images(
     md = re.sub(r"\$`([^`\n]+)`\$", r"$\1$", md)
     md = re.sub(r"<sup>(.*?)</sup>", r"^\1^", md)
     md = re.sub(r"<sub>(.*?)</sub>", r"~\1~", md)
+    md = convert_html_tables(md)
     md = re.sub(r"\n{3,}", "\n\n", md).strip("\n") + "\n"
     return md, skipped, external, missing
 
