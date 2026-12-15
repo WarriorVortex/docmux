@@ -32,6 +32,7 @@ PLAIN_WRAPPERS = {
 }
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp"}
 CAPTION_PREFIX_RE = r"^(?P<word>Рисунок|Таблица)\s*(?P<number>\d+)?\s*[—–-]?\s*(?P<rest>.*)$"
+CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 FOOTNOTES_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"
 FOOTNOTES_RT = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -336,7 +337,7 @@ class DocxWriter:
         underline: bool = False,
         code: bool = False,
     ) -> Any:
-        run = paragraph.add_run(text)
+        run = paragraph.add_run(CONTROL_CHARS_RE.sub(" ", str(text)))
         if bold:
             run.bold = True
         if italic:
@@ -379,7 +380,7 @@ class DocxWriter:
         props.append(underline)
         run.append(props)
         text_element = OxmlElement("w:t")
-        text_element.text = text
+        text_element.text = CONTROL_CHARS_RE.sub(" ", text)
         text_element.set(qn("xml:space"), "preserve")
         run.append(text_element)
         hyperlink.append(run)

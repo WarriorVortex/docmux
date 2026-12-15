@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import zipfile
 from collections.abc import Iterator
 from importlib.metadata import version as package_version
@@ -15,6 +16,12 @@ from docmux.losses import make_loss
 from docmux.model import Document, Loss, Manifest
 from docmux.ranges import filter_indices
 from docmux.transforms.assets import AssetSink
+
+CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _clean_text(text: str) -> str:
+    return CONTROL_RE.sub(" ", text)
 
 
 def _escape_cell(value: Any) -> str:
@@ -102,7 +109,7 @@ class PptxAdapter:
             title_shape = slide.shapes.title
             title_text = ""
             if title_shape is not None and title_shape.has_text_frame:
-                title_text = " ".join(title_shape.text.split())
+                title_text = " ".join(_clean_text(title_shape.text).split())
             heading = f"## {title_text or f'Слайд {index}'}"
             title_id = title_shape.shape_id if title_shape is not None else None
 
@@ -136,7 +143,7 @@ class PptxAdapter:
                     continue
                 if shape.has_text_frame:
                     for paragraph in shape.text_frame.paragraphs:
-                        text = paragraph.text.strip()
+                        text = _clean_text(paragraph.text).strip()
                         if text:
                             body.append(text)
 
@@ -145,7 +152,7 @@ class PptxAdapter:
 
             slide_parts = [heading, *body]
             if slide.has_notes_slide:
-                notes = slide.notes_slide.notes_text_frame.text.strip()
+                notes = _clean_text(slide.notes_slide.notes_text_frame.text).strip()
                 if notes:
                     slide_parts.append("> Заметки: " + " ".join(notes.split()))
             parts.append("\n\n".join(slide_parts))

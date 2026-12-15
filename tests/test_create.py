@@ -226,6 +226,14 @@ def test_create_footnotes(tmp_path: Path) -> None:
     assert "Пояснение" not in text
 
 
+def test_create_strips_control_characters(tmp_path: Path) -> None:
+    source = tmp_path / "note.md"
+    source.write_text("# Тема\n\nТекст\x0bдальше.\n", encoding="utf-8")
+    result = create(source)
+    text = "\n".join(p.text for p in DocxDocument(str(result.path)).paragraphs)
+    assert "Текст дальше." in text
+
+
 def test_create_pdf_direct(tmp_path: Path) -> None:
     from docmux.deps import find_browser
 
