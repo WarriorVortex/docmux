@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+## [0.5.0.dev0] - 2026-12-15
+
+### Added
+
+- скилл агента `skills/docs/`: `SKILL.md` и `references/` (команды, диалект,
+  вью, ошибки и коды потерь);
+- POSIX sh-скрипт `skills/install.sh` для установки скилла в каталог любого
+  агента (`TARGET_DIR`, `--force`).
+
+### Removed
+
+- команда CLI `skill install/check` — установка скилла не входит в Python-пакет.
+
+### Changed
+
+- версия пакета повышена до `0.5.0.dev0`.
+
 ## [0.4.0.dev0] - 2026-12-15
 
 ### Added

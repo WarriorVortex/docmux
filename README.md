@@ -5,7 +5,7 @@ docx, html, odt, rtf, epub, pptx и pdf.
 
 Статус: ветка `feat/read` — реализованы команды `read`, `create` (docx, html,
 odt, rtf, epub, pptx; pdf — пока нет), `check`, `inspect`, `deps` и
-`profiles show`. Команды `edit` и `skill` пока завершаются сообщением
+`profiles show`. Команда `edit` пока завершается сообщением
 `not implemented yet`.
 
 ## Версионирование
@@ -34,7 +34,7 @@ odt, rtf, epub, pptx; pdf — пока нет), `check`, `inspect`, `deps` и
 ```
 src/docmux/
   cli.py          разбор командной строки и вывод
-  api.py          read, create, check, deps
+  api.py          read, create, check, inspect_docx, deps
   checks.py       правила проверки docx, Markdown и хаба
   views.py        вью inspect для docx
   version.py      версия пакета
@@ -49,6 +49,9 @@ src/docmux/
   build/          профиль, разбор AST, рендер docx
   profiles/       report.toml
   transforms/     ресурсы, статистика, OCR, Obsidian, HTML-таблицы
+skills/
+  docs/           SKILL.md и references для агента
+  install.sh      установка скилла в каталог агента
 tests/
 ```
 
@@ -63,6 +66,30 @@ python -m venv .venv
 ```
 
 Опции: `[pdf-layout]` — docling, `[ocr]` — pytesseract, `[word]` — pywin32.
+
+## Скилл для агента
+
+Скилл лежит в `skills/docs/` (`SKILL.md` и `references/`) и не привязан к
+конкретному агенту. Установка — отдельный POSIX sh-скрипт; каталог скиллов
+указывается явно:
+
+```sh
+# OpenCode
+sh skills/install.sh "$HOME/.config/opencode/skills"
+
+# Claude Code
+sh skills/install.sh "$HOME/.claude/skills"
+
+# любой другой агент — свой каталог скиллов
+sh skills/install.sh /path/to/agent/skills
+
+# перезаписать существующий скилл
+sh skills/install.sh --force "$HOME/.config/opencode/skills"
+```
+
+Скрипт копирует `skills/docs` в `<TARGET_DIR>/docs`; без `--force` существующий
+скилл не перезаписывается. На Windows запускать из Git Bash или MSYS2.
+В самом `docmux` команды `skill` нет.
 
 ## Использование
 
