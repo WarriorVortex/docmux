@@ -65,5 +65,5 @@ packages = ["docmux"]
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["openpyxl", "openpyxl.*", "docling", "docling.*", "pytesseract", "lxml", "lxml.*"]
+module = ["openpyxl", "openpyxl.*", "docling", "docling.*", "pytesseract", "lxml", "lxml.*", "winreg"]
 ignore_missing_imports = true
