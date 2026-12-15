@@ -5,7 +5,7 @@ import re
 HEADING_RE = re.compile(r"^#{1,6}\s+", re.MULTILINE)
 IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]+\)")
 INLINE_MATH_RE = re.compile(r"(?<!\$)\$[^$\n]+\$(?!\$)")
-TABLE_SEPARATOR_RE = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$")
+TABLE_SEPARATOR_RE = re.compile(r"^(?=.*\|)\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$")
 BLOCK_PREFIXES = ("#", "|", "```", ">", "- ", "* ", "+ ")
 
 
