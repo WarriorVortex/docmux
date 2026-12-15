@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from docmux.contracts import MANIFEST_SCHEMA
+
 
 @dataclass(frozen=True)
 class Asset:
@@ -36,7 +38,7 @@ class Manifest:
     generator: dict[str, Any] = field(default_factory=dict)
     timing_ms: int = 0
     created: str = ""
-    schema: str = "docmux/manifest/1"
+    schema: str = MANIFEST_SCHEMA
 
 
 @dataclass(frozen=True)

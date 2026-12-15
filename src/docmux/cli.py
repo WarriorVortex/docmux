@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from docmux import __version__, api
+from docmux.contracts import CLI_SCHEMA, CONTRACTS
 from docmux.errors import DocmuxError
 from docmux.exit_codes import ExitCode
 from docmux.model import Document
@@ -236,7 +237,7 @@ def _cmd_read(args: argparse.Namespace) -> int:
             "up_to_date": doc.skipped,
         }
         envelope: dict[str, Any] = {
-            "schema": "docmux/cli/1",
+            "schema": CLI_SCHEMA,
             "command": "read",
             "ok": True,
             "result": result,
@@ -252,7 +253,7 @@ def _cmd_read(args: argparse.Namespace) -> int:
 def _emit_error(args: argparse.Namespace, error: DocmuxError) -> None:
     if getattr(args, "json", False):
         envelope: dict[str, Any] = {
-            "schema": "docmux/cli/1",
+            "schema": CLI_SCHEMA,
             "command": getattr(args, "command", None),
             "ok": False,
             "result": None,
@@ -486,7 +487,11 @@ def build_parser() -> argparse.ArgumentParser:
         prog="docmux",
         description="Convert documents to readable Markdown and build documents from Markdown.",
     )
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__} ({', '.join(CONTRACTS)})",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     common = _common_parent()
     _add_read(sub, common)

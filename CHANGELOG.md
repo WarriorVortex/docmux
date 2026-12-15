@@ -1,0 +1,27 @@
+# Changelog
+
+Все значимые изменения проекта. Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
+версии — [Semantic Versioning](https://semver.org/lang/ru/).
+
+## [Unreleased]
+
+## [0.1.0.dev0] - 2026-12-15
+
+### Added
+
+- каркас пакета: `pyproject.toml`, версия в `src/docmux/version.py`, экспорт `docmux.read`;
+- разбор CLI для команд `read`, `check`, `edit`, `create`, `inspect`, `deps`,
+  `profiles`, `skill`;
+- протокол адаптера и реестр `AdapterRegistry`;
+- контрактные типы `Asset`, `Loss`, `Manifest`, `Document`, `BuildResult`
+  и исключения с кодами возврата;
+- команда `read`: запись `md + assets + manifest.json`, идемпотентность по
+  sha256, защита от перезаписи без `--force`;
+- адаптеры чтения: pandoc (docx, odt, html, rtf, epub), pptx, xlsx,
+  pdfplumber, docling, md;
+- извлечение картинок из docx, pptx и pdf в `assets/`, дедупликация;
+- OCR-фолбэк для сканированных pdf через Tesseract (`--ocr`, `--ocr-lang`);
+- реестр кодов потерь, `headings.none` при отсутствии заголовков,
+  `pdf.ocr` при распознавании текста;
+- версии контрактов `md/1`, `manifest/1`, `cli/1`, `profile/1` в `docmux --version`;
+- тесты CLI, адаптеров, ошибок и чтения.

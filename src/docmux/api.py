@@ -11,14 +11,13 @@ from pathlib import Path
 from typing import Any
 
 from docmux.adapters import Adapter, ReadOptions
+from docmux.contracts import MANIFEST_SCHEMA
 from docmux.dispatch import build_registry, detect_format, select_adapter
 from docmux.errors import DocmuxError
 from docmux.losses import make_loss
 from docmux.model import Asset, Document, Loss, Manifest
 from docmux.transforms.stats import compute_stats
 from docmux.version import __version__
-
-MANIFEST_SCHEMA = "docmux/manifest/1"
 
 
 def _sha256(path: Path) -> str:

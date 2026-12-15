@@ -13,7 +13,10 @@ def test_version_exits_zero(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc:
         parse_args(["--version"])
     assert exc.value.code == 0
-    assert __version__ in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert __version__ in output
+    assert "manifest/1" in output
+    assert "cli/1" in output
 
 
 def test_missing_command_is_usage_error() -> None:
