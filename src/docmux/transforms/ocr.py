@@ -6,6 +6,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
+DEFAULT_PSM = "6"
+
+
+def _ocr_config() -> str:
+    psm = os.environ.get("DOCMUX_OCR_PSM", DEFAULT_PSM).strip()
+    if not psm.isdigit() or not 0 <= int(psm) <= 13:
+        psm = DEFAULT_PSM
+    return f"--psm {psm}"
+
 
 def _tesseract_candidates() -> list[Path]:
     candidates: list[Path] = []
@@ -67,4 +76,4 @@ def image_to_text(image: Any, lang: str) -> str:
     pytesseract = _pytesseract()
     if pytesseract is None:
         raise ImportError("pytesseract is not installed")
-    return str(pytesseract.image_to_string(image, lang=lang))
+    return str(pytesseract.image_to_string(image, lang=lang, config=_ocr_config()))
