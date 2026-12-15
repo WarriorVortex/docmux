@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -8,9 +9,33 @@ import pytest
 from docmux import api
 from docmux.build.profile import load_profile
 from docmux.cli import main
-from docmux.deps import DependencyCheck
+from docmux.deps import DependencyCheck, find_browser
 from docmux.errors import DocmuxError
 from docmux.exit_codes import ExitCode
+
+
+def test_browser_prefers_chrome(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if sys.platform != "win32":
+        pytest.skip("windows path layout")
+    monkeypatch.setattr("docmux.deps.shutil.which", lambda name: None)
+    monkeypatch.delenv("DOCMUX_BROWSER", raising=False)
+    for name in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        monkeypatch.delenv(name, raising=False)
+    chrome = tmp_path / "Google" / "Chrome" / "Application" / "chrome.exe"
+    edge = tmp_path / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+    chrome.parent.mkdir(parents=True)
+    edge.parent.mkdir(parents=True)
+    chrome.write_bytes(b"x")
+    edge.write_bytes(b"x")
+    monkeypatch.setenv("PROGRAMFILES", str(tmp_path))
+    assert find_browser() == chrome
+
+
+def test_browser_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = tmp_path / "custom-browser.exe"
+    fake.write_bytes(b"x")
+    monkeypatch.setenv("DOCMUX_BROWSER", str(fake))
+    assert find_browser() == fake
 
 
 def test_deps_contains_pandoc() -> None:

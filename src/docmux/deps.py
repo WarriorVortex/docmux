@@ -58,20 +58,48 @@ def _check_pandoc() -> DependencyCheck:
     return DependencyCheck("pandoc", True, True, version)
 
 
-def find_browser() -> Path | None:
+def _browser_candidates() -> list[Path]:
     candidates: list[Path] = []
-    if sys.platform == "win32":
-        for env_name in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
-            base = os.environ.get(env_name)
-            if not base:
-                continue
-            candidates.append(Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
-            candidates.append(Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe")
-    for name in ("msedge", "google-chrome", "chromium", "chromium-browser"):
+    override = os.environ.get("DOCMUX_BROWSER")
+    if override:
+        candidates.append(Path(override))
+    for name in (
+        "google-chrome",
+        "google-chrome-stable",
+        "chromium",
+        "chromium-browser",
+        "chrome",
+        "msedge",
+    ):
         found = shutil.which(name)
         if found:
             candidates.append(Path(found))
-    for candidate in candidates:
+    if sys.platform == "win32":
+        for env_name in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+            base = os.environ.get(env_name)
+            if base:
+                candidates.append(Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe")
+        for env_name in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+            base = os.environ.get(env_name)
+            if base:
+                candidates.append(Path(base) / "Chromium" / "Application" / "chrome.exe")
+        for env_name in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
+            base = os.environ.get(env_name)
+            if base:
+                candidates.append(Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe")
+    elif sys.platform == "darwin":
+        candidates.extend(
+            [
+                Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+                Path("/Applications/Chromium.app/Contents/MacOS/Chromium"),
+                Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+            ]
+        )
+    return candidates
+
+
+def find_browser() -> Path | None:
+    for candidate in _browser_candidates():
         if candidate.is_file():
             return candidate
     return None

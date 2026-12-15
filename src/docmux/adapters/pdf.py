@@ -63,6 +63,36 @@ def _lines_to_paragraphs(text: str) -> list[str]:
     return [paragraph for paragraph in paragraphs if paragraph]
 
 
+def _group_line_items(lines: list[dict[str, Any]]) -> list[str]:
+    if not lines:
+        return []
+    ordered = sorted(lines, key=lambda item: float(item.get("top", 0.0)))
+    heights = sorted(
+        max(float(line.get("bottom", 0.0)) - float(line.get("top", 0.0)), 1.0) for line in ordered
+    )
+    median = heights[len(heights) // 2]
+    paragraphs: list[str] = []
+    buffer: list[str] = []
+    last_bottom: float | None = None
+    for line in ordered:
+        text = str(line.get("text", "")).strip()
+        if not text:
+            continue
+        top = float(line.get("top", 0.0))
+        bottom = float(line.get("bottom", 0.0))
+        height = max(bottom - top, 1.0)
+        if buffer and last_bottom is not None:
+            gap = top - last_bottom
+            if gap > max(median * 0.8, height * 0.8):
+                paragraphs.append(_join_lines(buffer))
+                buffer = []
+        buffer.append(text)
+        last_bottom = bottom
+    if buffer:
+        paragraphs.append(_join_lines(buffer))
+    return [paragraph for paragraph in paragraphs if paragraph]
+
+
 def _is_full_page_image(meta: Any, page_width: float, page_height: float) -> bool:
     try:
         area = (float(meta["x1"]) - float(meta["x0"])) * (
@@ -72,6 +102,25 @@ def _is_full_page_image(meta: Any, page_width: float, page_height: float) -> boo
         return False
     page_area = page_width * page_height
     return page_area > 0 and area >= 0.8 * page_area
+
+
+def _inside_table(line: Any, boxes: list[tuple[float, float, float, float]]) -> bool:
+    try:
+        top = float(line["top"])
+        bottom = float(line["bottom"])
+        x0 = float(line.get("x0", 0.0))
+        x1 = float(line.get("x1", 0.0))
+    except (KeyError, TypeError, ValueError):
+        return False
+    middle = (top + bottom) / 2.0
+    for box_left, box_top, box_right, box_bottom in boxes:
+        if (
+            box_top - 1.0 <= middle <= box_bottom + 1.0
+            and x1 >= box_left - 1.0
+            and x0 <= box_right + 1.0
+        ):
+            return True
+    return False
 
 
 def _render_ocr(page: Any, lang: str) -> str | None:
@@ -85,12 +134,14 @@ def _render_ocr(page: Any, lang: str) -> str | None:
     return str(text).strip() or None
 
 
-def _extract_page_images(reader_page: Any, sink: AssetSink, seen: set[str]) -> list[str]:
-    refs: list[str] = []
+def _extract_page_images(
+    reader_page: Any, sink: AssetSink, seen: set[str]
+) -> list[tuple[str, str]]:
+    results: list[tuple[str, str]] = []
     try:
         images = list(reader_page.images)
     except Exception:
-        return refs
+        return results
     for item in images:
         try:
             data = item.data
@@ -102,6 +153,7 @@ def _extract_page_images(reader_page: Any, sink: AssetSink, seen: set[str]) -> l
         if digest in seen:
             continue
         name = getattr(item, "name", "") or ""
+        stem = Path(name).stem if name else ""
         fmt = (getattr(pil, "format", "") or "").upper()
         try:
             if fmt in {"JPEG", "JPG"}:
@@ -116,8 +168,57 @@ def _extract_page_images(reader_page: Any, sink: AssetSink, seen: set[str]) -> l
             continue
         if ref:
             seen.add(digest)
-            refs.append(ref)
-    return refs
+            results.append((stem, ref))
+    return results
+
+
+def _position_images(
+    pairs: list[tuple[str, str]],
+    metas: list[Any],
+    fallback_top: float,
+) -> list[tuple[float, str]]:
+    ordered_metas = sorted(
+        (meta for meta in metas if isinstance(meta, dict)),
+        key=lambda meta: float(meta.get("top", 0.0)),
+    )
+    by_name: dict[str, dict[str, Any]] = {}
+    for meta in ordered_metas:
+        name = str(meta.get("name") or "").split(".")[0]
+        if name:
+            by_name.setdefault(name, meta)
+    used: set[int] = set()
+    positioned: list[tuple[float, str]] = []
+    for stem, ref in pairs:
+        candidate: dict[str, Any] | None = by_name.get(stem)
+        if candidate is None or id(candidate) in used:
+            remaining = [item for item in ordered_metas if id(item) not in used]
+            candidate = remaining[0] if remaining else None
+        if candidate is not None:
+            used.add(id(candidate))
+            top = float(candidate.get("top", fallback_top))
+        else:
+            top = fallback_top
+        positioned.append((top, ref))
+    return positioned
+
+
+def _assemble_page_blocks(items: list[tuple[float, int, str, Any]]) -> list[str]:
+    blocks: list[str] = []
+    buffer: list[dict[str, Any]] = []
+    for _, _, kind, payload in items:
+        if kind == "line":
+            buffer.append(payload)
+            continue
+        if buffer:
+            blocks.extend(_group_line_items(buffer))
+            buffer = []
+        if kind == "image":
+            blocks.append(f"![]({payload})")
+        else:
+            blocks.append(str(payload))
+    if buffer:
+        blocks.extend(_group_line_items(buffer))
+    return blocks
 
 
 class PdfAdapter:
@@ -173,48 +274,110 @@ class PdfAdapter:
 
             for index in indices:
                 page = pdf.pages[index - 1]
+                native_lines: list[dict[str, Any]] = []
                 try:
-                    text = page.extract_text() or ""
+                    if hasattr(page, "extract_text_lines"):
+                        native_lines = list(page.extract_text_lines() or [])
+                    else:
+                        text = page.extract_text() or ""
+                        native_lines = [
+                            {
+                                "text": line,
+                                "top": float(position * 20),
+                                "bottom": float(position * 20 + 12),
+                            }
+                            for position, line in enumerate(text.splitlines())
+                            if line.strip()
+                        ]
                 except Exception as exc:
-                    text = ""
+                    native_lines = []
                     warnings.append(f"page {index}: text extraction failed: {exc}")
+
                 used_ocr = False
-                if not text.strip() and options.ocr != "off":
-                    ocr_text = _render_ocr(page, options.ocr_lang)
-                    if ocr_text:
-                        text = ocr_text
+                ocr_text = ""
+                if not native_lines and options.ocr != "off":
+                    rendered = _render_ocr(page, options.ocr_lang)
+                    if rendered:
+                        ocr_text = rendered
                         used_ocr = True
                         pages_ocr += 1
-                image_meta = list(getattr(page, "images", None) or [])
-                if text.strip():
+
+                has_text = used_ocr or bool(native_lines)
+                if has_text:
                     pages_with_text += 1
-                blocks = _lines_to_paragraphs(text)
+
+                image_meta = list(getattr(page, "images", None) or [])
+
+                if used_ocr:
+                    blocks = _lines_to_paragraphs(ocr_text)
+                    if blocks:
+                        parts.append("\n\n".join(blocks))
+                    continue
+
+                table_boxes: list[tuple[float, float, float, float]] = []
+                table_items: list[tuple[float, int, str, str]] = []
                 try:
-                    tables = page.extract_tables() or []
+                    found_tables = page.find_tables() or []
                 except Exception:
-                    tables = []
+                    found_tables = []
                     table_errors += 1
-                for table in tables:
-                    rows = [[_escape_cell(cell) for cell in row] for row in table if row]
-                    rendered = _table_markdown(rows)
+                for table_object in found_tables:
+                    try:
+                        rows = table_object.extract() or []
+                    except Exception:
+                        table_errors += 1
+                        continue
+                    bbox = getattr(table_object, "bbox", None)
+                    top = float(page.height)
+                    if bbox is not None and len(bbox) >= 4:
+                        table_boxes.append(
+                            (
+                                float(bbox[0]),
+                                float(bbox[1]),
+                                float(bbox[2]),
+                                float(bbox[3]),
+                            )
+                        )
+                        top = float(bbox[1])
+                    rendered_rows = [[_escape_cell(cell) for cell in row] for row in rows if row]
+                    rendered = _table_markdown(rendered_rows)
                     if rendered:
-                        blocks.append(rendered)
+                        table_items.append((top, len(table_items), "table", rendered))
+
+                visible_lines = [
+                    line for line in native_lines if not _inside_table(line, table_boxes)
+                ]
+
+                image_items: list[tuple[float, int, str, str]] = []
                 if not used_ocr:
                     full_page = len(image_meta) == 1 and _is_full_page_image(
                         image_meta[0], float(page.width), float(page.height)
                     )
-                    if options.images and text.strip() and not full_page:
+                    if options.images and native_lines and not full_page:
                         try:
-                            page_refs = _extract_page_images(
-                                reader.pages[index - 1], sink, seen_hashes
-                            )
-                            blocks.extend(f"![]({ref})" for ref in page_refs)
+                            pairs = _extract_page_images(reader.pages[index - 1], sink, seen_hashes)
+                            positioned = _position_images(pairs, image_meta, float(page.height))
+                            image_items = [
+                                (top, order, "image", ref)
+                                for order, (top, ref) in enumerate(positioned)
+                            ]
                         except Exception as exc:
                             warnings.append(f"page {index}: image extraction failed: {exc}")
                     elif image_meta:
                         skipped_images += len(image_meta)
-                if blocks:
-                    parts.append("\n\n".join(blocks))
+
+                items: list[tuple[float, int, str, Any]] = []
+                for order, table_item in enumerate(table_items):
+                    items.append((table_item[0], order, "table", table_item[3]))
+                for order, line in enumerate(visible_lines):
+                    items.append((float(line.get("top", 0.0)), order, "line", line))
+                for top, order, kind, ref in image_items:
+                    items.append((top, 1000 + order, kind, ref))
+                items.sort(key=lambda item: (item[0], item[1]))
+
+                page_blocks = _assemble_page_blocks(items)
+                if page_blocks:
+                    parts.append("\n\n".join(page_blocks))
 
         if pages_with_text == 0:
             hint = "install OCR support with the ocr extra and tesseract, then retry"

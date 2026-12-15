@@ -65,7 +65,8 @@ docmux create report.md -o report.pdf --pdf-engine docx --keep-docx
 
 Профиль `report`: A4, поля 2.5/1.0/2.0/2.0 см, Times New Roman 12,
 подписи курсивом, таблицы без заливки, формулы `$...$` → OMML.
-Прямой pdf требует Edge/Chromium; pdf через docx — Microsoft Word и Windows.
+Прямой pdf требует Chrome (предпочтительно), Chromium или Edge; pdf через docx —
+Microsoft Word и Windows.
 
 ### Поправить docx без пересборки
 

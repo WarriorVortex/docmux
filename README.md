@@ -66,8 +66,10 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m mypy
 ```
 
-Опции: `[pdf-layout]` — docling, `[ocr]` — pytesseract. Для pdf из docx нужен
-установленный Microsoft Word (Windows, через PowerShell COM).
+Опции: `[pdf-layout]` — docling, `[ocr]` — pytesseract. Прямой pdf печатается
+через Chrome (затем Chromium, затем Edge; путь можно задать переменной
+`DOCMUX_BROWSER`). Для pdf из docx нужен установленный Microsoft Word (Windows,
+через PowerShell COM).
 
 ## Скилл для агента
 

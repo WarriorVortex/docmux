@@ -137,6 +137,32 @@ def make_pdf_with_image(path: Path) -> Path:
     return _write_pdf(path, objects)
 
 
+def make_pdf_two_texts_with_image(path: Path) -> Path:
+    buffer = io.BytesIO()
+    Image.new("RGB", (60, 40), (200, 30, 30)).save(buffer, format="JPEG")
+    image_bytes = buffer.getvalue()
+    content = (
+        b"BT /F1 12 Tf 72 720 Td (Before image) Tj ET\n"
+        b"q 100 0 0 50 72 600 cm /Im1 Do Q\n"
+        b"BT /F1 12 Tf 72 540 Td (After image) Tj ET"
+    )
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 6 0 R >> /XObject << /Im1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream",
+        b"<< /Type /XObject /Subtype /Image /Width 60 /Height 40 /ColorSpace /DeviceRGB "
+        b"/BitsPerComponent 8 /Filter /DCTDecode /Length "
+        + str(len(image_bytes)).encode()
+        + b" >>\nstream\n"
+        + image_bytes
+        + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    return _write_pdf(path, objects)
+
+
 def test_read_docx(tmp_path: Path) -> None:
     source = make_docx(tmp_path / "report.docx")
     doc = read(source)
@@ -300,6 +326,14 @@ def test_read_pdf_extracts_images(tmp_path: Path) -> None:
     assert doc.manifest.output["assets"] == ["assets/img-01.jpg"]
     codes = {loss.code for loss in doc.manifest.losses}
     assert "images.skipped" not in codes
+
+
+def test_read_pdf_places_images_between_text(tmp_path: Path) -> None:
+    source = make_pdf_two_texts_with_image(tmp_path / "order.pdf")
+    doc = read(source)
+    md = doc.md
+    assert md.index("Before image") < md.index("![](assets/img-01.jpg)") < md.index("After image")
+    assert (tmp_path / "order" / "assets" / "img-01.jpg").is_file()
 
 
 def test_read_pdf_no_images(tmp_path: Path) -> None:
