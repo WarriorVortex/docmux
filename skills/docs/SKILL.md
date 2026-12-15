@@ -52,7 +52,8 @@ docmux read lecture.pdf -o src/lecture --quality high
 изменений возвращает `up_to_date: true` и ничего не перезаписывает.
 
 Сканированный pdf без текстового слоя требует OCR: нужны extra `[ocr]` и
-установленный Tesseract. Флаги: `--ocr auto|on|off`, `--ocr-lang rus+eng`.
+установленный Tesseract (ищется в `PATH` и типовых местах установки, путь
+можно задать `DOCMUX_TESSERACT`). Флаги: `--ocr auto|on|off`, `--ocr-lang rus+eng`.
 
 ### Собрать документ
 

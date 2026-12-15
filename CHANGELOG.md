@@ -5,6 +5,25 @@
 
 ## [Unreleased]
 
+## [0.9.0.dev0] - 2026-12-15
+
+### Added
+
+- OCR: Tesseract автоматически ищется в `PATH` и типовых местах установки
+  (Windows: `Program Files`, `Program Files (x86)`, `LocalAppData`);
+- переменная `DOCMUX_TESSERACT` задаёт путь к бинарнику Tesseract;
+- `pytesseract` настраивается на найденный бинарник без ручного добавления в `PATH`;
+- проверен реальный OCR сканированного pdf с русским и английским текстом;
+- тесты поиска Tesseract по `DOCMUX_TESSERACT` и разбора списка языков.
+
+### Fixed
+
+- `deps`: список языков Tesseract больше не теряет первый язык (`eng`).
+
+### Changed
+
+- версия пакета повышена до `0.9.0.dev0`.
+
 ## [0.8.1.dev0] - 2026-12-15
 
 ### Fixed

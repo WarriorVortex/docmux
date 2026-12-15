@@ -15,7 +15,9 @@ docmux read SOURCE [-o DIR] [--assets NAME] [--adapter NAME]
 - По умолчанию `-o` — `<каталог входа>/<stem>/`.
 - `--no-images` → потери `images.skipped`.
 - `--quality high` для pdf включает docling (extra `[pdf-layout]`).
-- `--ocr auto` включает Tesseract для страниц без текста, если движок доступен.
+- `--ocr auto` включает Tesseract для страниц без текста, если движок доступен;
+  Tesseract ищется в `PATH` и типовых местах установки, путь можно задать
+  переменной `DOCMUX_TESSERACT`; языки — `--ocr-lang` (по умолчанию `rus+eng`).
 
 ## `create`
 
@@ -100,7 +102,9 @@ docmux deps [--json]
 ```
 
 Проверяет pandoc, браузер, Word, docling, tesseract. Код `4`, если нет
-обязательного инструмента (pandoc).
+обязательного инструмента (pandoc). Tesseract ищется в `PATH` и типовых
+местах установки (Windows: `Program Files`, `LocalAppData`), переопределение —
+`DOCMUX_TESSERACT`.
 
 ## `profiles`
 
