@@ -21,6 +21,7 @@ from docmux.checks import CheckReport, check_target
 from docmux.contracts import MANIFEST_SCHEMA
 from docmux.deps import DependencyCheck, collect_deps
 from docmux.dispatch import build_registry, detect_format, select_adapter
+from docmux.edit import edit as edit
 from docmux.errors import (
     CorruptDocument,
     DependencyMissing,
