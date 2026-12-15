@@ -379,6 +379,6 @@ def test_skill_requires_subcommand() -> None:
 
 
 def test_unimplemented_command_reports_and_fails(capsys: pytest.CaptureFixture[str]) -> None:
-    code = main(["check", "report.docx"])
+    code = main(["inspect", "report.docx", "--view", "structure"])
     assert code == ExitCode.NOT_IMPLEMENTED
     assert "not implemented yet" in capsys.readouterr().err
