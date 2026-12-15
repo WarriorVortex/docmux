@@ -4,9 +4,8 @@
 docx, html, odt, rtf, epub, pptx и pdf.
 
 Статус: ветка `feat/read` — реализованы команды `read`, `create` (docx, html,
-odt, rtf, epub, pptx; pdf — пока нет), `check`, `inspect`, `deps` и
-`profiles show`. Команда `edit` пока завершается сообщением
-`not implemented yet`.
+odt, rtf, epub, pptx; pdf — пока нет), `check`, `inspect`, `edit`, `deps`,
+`version` и `profiles show`.
 
 ## Версионирование
 
@@ -37,6 +36,7 @@ src/docmux/
   api.py          read, create, check, inspect_docx, deps
   checks.py       правила проверки docx, Markdown и хаба
   views.py        вью inspect для docx
+  edit.py         правка docx без пересборки
   version.py      версия пакета
   contracts.py    версии контрактов
   exit_codes.py   коды возврата
