@@ -360,6 +360,50 @@ def _cmd_profiles_show(args: argparse.Namespace) -> int:
     return int(ExitCode.OK)
 
 
+def _cmd_check(args: argparse.Namespace) -> int:
+    report = api.check(
+        args.target,
+        only=args.only,
+        profile=args.profile,
+        max_findings=args.max_findings,
+        warnings_as_errors=args.warnings_as_errors,
+    )
+    errors, warnings = report.errors, report.warnings
+    failed = errors > 0 or (warnings > 0 and args.warnings_as_errors)
+    code = ExitCode.VALIDATION if failed else ExitCode.PARTIAL if warnings > 0 else ExitCode.OK
+    ok = not failed
+    if args.json:
+        payload = report.to_dict(max_findings=args.max_findings)
+        envelope: dict[str, Any] = {
+            "schema": CLI_SCHEMA,
+            "command": "check",
+            "ok": ok,
+            "result": payload,
+            "warnings": [],
+            "error": None
+            if ok
+            else {
+                "code": "validation_failed",
+                "message": f"{errors} error(s), {warnings} warning(s)",
+                "hint": "see findings",
+            },
+        }
+        print(json.dumps(envelope, ensure_ascii=False))
+    elif not args.quiet:
+        print(f"check: {args.target} ({report.level})")
+        print(f"  errors: {errors}, warnings: {warnings}, info: {report.infos}")
+        shown = report.findings[: args.max_findings]
+        for finding in shown:
+            where = f" [{finding.where}]" if finding.where else ""
+            print(f"  {finding.severity:7} {finding.rule}{where}: {finding.message}")
+            if finding.hint:
+                print(f"          hint: {finding.hint}")
+        hidden = len(report.findings) - len(shown)
+        if hidden > 0:
+            print(f"  ... and {hidden} more")
+    return int(code)
+
+
 def _emit_error(args: argparse.Namespace, error: DocmuxError) -> None:
     if getattr(args, "json", False):
         envelope: dict[str, Any] = {
@@ -440,7 +484,7 @@ def _add_check(sub: Any, common: argparse.ArgumentParser) -> None:
         parents=[common],
         help="validate a document, markdown file or hub",
     )
-    parser.set_defaults(handler=_not_implemented)
+    parser.set_defaults(handler=_cmd_check)
     parser.add_argument("target", type=Path, help="docx, md or hub directory")
     parser.add_argument(
         "--only",
