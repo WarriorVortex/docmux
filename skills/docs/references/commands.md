@@ -27,8 +27,12 @@ docmux create SOURCE.md [-o OUT] [--to docx|html|odt|rtf|epub|pptx|pdf]
 ```
 
 - Формат берётся из `-o` или `--to`; по умолчанию `docx`.
-- `pdf` пока не реализован.
-- `--profile` применяется к docx; для остальных форматов выдаётся предупреждение.
+- `pdf`: `--pdf-engine direct` (по умолчанию) — pandoc HTML + браузер
+  (Edge/Chromium), `--pdf-engine docx` — сборка docx и экспорт через Word COM
+  (Windows, PowerShell); `--keep-docx` сохраняет промежуточный docx рядом с pdf.
+- CSS для прямого pdf строится из профиля (`--profile`).
+- `--profile` применяется к docx и pdf; для остальных форматов выдаётся
+  предупреждение.
 - Профиль по умолчанию — `report`.
 
 ## `edit`
