@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [0.4.0.dev0] - 2026-12-15
+
+### Added
+
+- команда `inspect`: вью `structure`, `styles`, `layout`, `tables`, `media`,
+  `math` для docx;
+- `--select` с 1-базной адресацией, `--table`, `--max-items`, `--json`,
+  человекочитаемый вывод;
+- тесты всех вью и CLI.
+
+### Changed
+
+- версия пакета повышена до `0.4.0.dev0`.
+
 ## [0.3.0.dev0] - 2026-12-15
 
 ### Added
