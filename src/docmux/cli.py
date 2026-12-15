@@ -160,11 +160,6 @@ class _ExtendLevels(argparse.Action):
         setattr(namespace, self.dest, current)
 
 
-def _not_implemented(args: argparse.Namespace) -> int:
-    print(f"docmux: command '{args.command}' is not implemented yet", file=sys.stderr)
-    return int(ExitCode.NOT_IMPLEMENTED)
-
-
 def _warning_lines(doc: Document) -> list[str]:
     lines: list[str] = []
     for loss in doc.manifest.losses:
@@ -510,6 +505,46 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     return int(ExitCode.OK)
 
 
+def _cmd_edit(args: argparse.Namespace) -> int:
+    result = api.edit(
+        args.source,
+        out=args.out,
+        in_place=args.in_place,
+        margins=args.margins,
+        image_width=args.image_width,
+        table_borders=args.table_borders,
+        repeat_header=args.repeat_header,
+        replace=args.replace,
+        font=args.font,
+        dry_run=args.dry_run,
+        backup=not args.no_backup,
+        validate=not args.no_validate,
+        profile=args.profile,
+    )
+    plan = [str(item) for item in result.stats.get("plan", [])]
+    if args.json:
+        envelope: dict[str, Any] = {
+            "schema": CLI_SCHEMA,
+            "command": "edit",
+            "ok": True,
+            "result": {
+                "out": str(result.path),
+                "dry_run": args.dry_run,
+                "operations": plan,
+            },
+            "warnings": [],
+            "error": None,
+        }
+        print(json.dumps(envelope, ensure_ascii=False))
+    elif not args.quiet:
+        suffix = " (dry run)" if args.dry_run else ""
+        print(f"edit: {args.source} -> {result.path}{suffix}")
+        prefix = "would " if args.dry_run else ""
+        for line in plan:
+            print(f"  {prefix}{line}")
+    return int(ExitCode.OK)
+
+
 def _cmd_version(args: argparse.Namespace) -> int:
     result = {
         "version": __version__,
@@ -638,7 +673,7 @@ def _add_edit(sub: Any, common: argparse.ArgumentParser) -> None:
         parents=[common],
         help="edit a docx without rebuilding it",
     )
-    parser.set_defaults(handler=_not_implemented)
+    parser.set_defaults(handler=_cmd_edit)
     parser.add_argument("source", type=Path, help="input docx")
     parser.add_argument("-o", "--out", type=Path, metavar="OUT", help="output docx")
     parser.add_argument("--in-place", dest="in_place", action="store_true")

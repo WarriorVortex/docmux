@@ -392,9 +392,3 @@ def test_version_command_quiet(capsys: pytest.CaptureFixture[str]) -> None:
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == ""
-
-
-def test_unimplemented_command_reports_and_fails(capsys: pytest.CaptureFixture[str]) -> None:
-    code = main(["edit", "in.docx", "-o", "out.docx", "--replace", "a=>b"])
-    assert code == ExitCode.NOT_IMPLEMENTED
-    assert "not implemented yet" in capsys.readouterr().err
