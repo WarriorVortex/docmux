@@ -17,6 +17,7 @@ from docmux.adapters import Adapter, ReadOptions
 from docmux.build.parse import parse_markdown
 from docmux.build.profile import load_profile
 from docmux.build.render import make_writer
+from docmux.checks import CheckReport, check_target
 from docmux.contracts import MANIFEST_SCHEMA
 from docmux.deps import DependencyCheck, collect_deps
 from docmux.dispatch import build_registry, detect_format, select_adapter
@@ -509,3 +510,20 @@ def create(
 
 def deps() -> list[DependencyCheck]:
     return collect_deps()
+
+
+def check(
+    target: str | Path,
+    *,
+    only: Sequence[str] | None = None,
+    profile: str | None = None,
+    max_findings: int = 100,
+    warnings_as_errors: bool = False,
+) -> CheckReport:
+    return check_target(
+        target,
+        only=only,
+        profile=profile,
+        max_findings=max_findings,
+        warnings_as_errors=warnings_as_errors,
+    )
