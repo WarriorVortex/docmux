@@ -28,7 +28,6 @@ dependencies = [
 
 [project.optional-dependencies]
 pdf-layout = ["docling>=2"]
-word = ["pywin32; sys_platform == 'win32'"]
 ocr = ["pytesseract>=0.3"]
 dev = [
     "pytest>=8",

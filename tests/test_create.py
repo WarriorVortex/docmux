@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -202,11 +203,53 @@ def test_create_html(tmp_path: Path) -> None:
     assert "<math" in html
 
 
-def test_create_pdf_not_implemented(tmp_path: Path) -> None:
+def test_create_pdf_direct(tmp_path: Path) -> None:
+    from docmux.deps import find_browser
+
+    if find_browser() is None:
+        pytest.skip("no browser available")
+    source = tmp_path / "note.md"
+    source.write_text(
+        "# Тема\n\nТекст с формулой $x^2$.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n",
+        encoding="utf-8",
+    )
+    result = create(source, to="pdf", out=tmp_path / "note.pdf")
+    assert result.format == "pdf"
+    assert result.path.is_file()
+    assert result.path.read_bytes().startswith(b"%PDF")
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(result.path))
+    assert len(reader.pages) >= 1
+
+
+def test_create_pdf_unknown_engine(tmp_path: Path) -> None:
+    source = tmp_path / "note.md"
+    source.write_text("# Тема\n", encoding="utf-8")
+    with pytest.raises(DocmuxError, match="unknown pdf engine"):
+        create(source, to="pdf", out=tmp_path / "note.pdf", pdf_engine="bogus")
+
+
+def test_create_pdf_via_word(tmp_path: Path) -> None:
+    if sys.platform != "win32":
+        pytest.skip("Word export is Windows only")
+    from docmux.deps import _has_word
+
+    if not _has_word():
+        pytest.skip("Microsoft Word is not installed")
     source = tmp_path / "note.md"
     source.write_text("# Тема\n\nТекст.\n", encoding="utf-8")
-    with pytest.raises(DocmuxError, match="pdf output is not implemented"):
-        create(source, to="pdf", out=tmp_path / "note.pdf")
+    out = tmp_path / "note.pdf"
+    result = create(
+        source,
+        to="pdf",
+        out=out,
+        pdf_engine="docx",
+        keep_docx=True,
+    )
+    assert result.path == out
+    assert out.read_bytes().startswith(b"%PDF")
+    assert out.with_suffix(".docx").is_file()
 
 
 def test_create_profile_override(tmp_path: Path) -> None:
