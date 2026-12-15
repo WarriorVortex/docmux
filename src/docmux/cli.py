@@ -12,7 +12,7 @@ from docmux import __version__, api
 from docmux.contracts import CLI_SCHEMA, CONTRACTS
 from docmux.errors import DocmuxError
 from docmux.exit_codes import ExitCode
-from docmux.model import Document
+from docmux.model import BuildResult, Document, Loss
 
 CHECK_LEVELS = ("integrity", "dialect", "format")
 TARGET_FORMATS = ("docx", "html", "odt", "rtf", "epub", "pptx", "pdf")
@@ -250,6 +250,116 @@ def _cmd_read(args: argparse.Namespace) -> int:
     return int(code)
 
 
+def _loss_line(loss: Loss) -> str:
+    count = f" x{loss.count}" if loss.count != 1 else ""
+    where = f" at {loss.where}" if loss.where else ""
+    message = f": {loss.message}" if loss.message else ""
+    return f"{loss.code}{count}{where}{message}"
+
+
+def _cmd_create(args: argparse.Namespace) -> int:
+    metadata = dict(args.metadata) if args.metadata else None
+    result: BuildResult = api.create(
+        args.source,
+        out=args.out,
+        to=args.to,
+        profile=args.profile,
+        dialect=args.dialect,
+        typography=args.typography,
+        asset_path=args.asset_path,
+        metadata=metadata,
+        pdf_engine=args.pdf_engine,
+        keep_docx=args.keep_docx,
+        validate=not args.no_validate,
+        force=args.force,
+    )
+    has_warning = any(loss.severity == "warning" for loss in result.losses)
+    code = ExitCode.PARTIAL if has_warning else ExitCode.OK
+    if args.json:
+        envelope: dict[str, Any] = {
+            "schema": CLI_SCHEMA,
+            "command": "create",
+            "ok": True,
+            "result": {
+                "out": str(result.path),
+                "format": result.format,
+                "stats": result.stats,
+            },
+            "warnings": [
+                _loss_line(loss) for loss in result.losses if loss.severity in {"warning", "error"}
+            ],
+            "error": None,
+        }
+        print(json.dumps(envelope, ensure_ascii=False))
+    elif not args.quiet:
+        print(f"create: {args.source} -> {result.path}")
+        stats = result.stats
+        print(
+            "  stats: headings {headings}, paragraphs {paragraphs}, tables {tables}, "
+            "images {images}, equations {equations}".format(
+                headings=stats.get("headings", 0),
+                paragraphs=stats.get("paragraphs", 0),
+                tables=stats.get("tables", 0),
+                images=stats.get("images", 0),
+                equations=stats.get("equations", 0),
+            )
+        )
+        for loss in result.losses:
+            print(f"  {loss.severity} {_loss_line(loss)}")
+    return int(code)
+
+
+def _cmd_deps(args: argparse.Namespace) -> int:
+    checks = api.deps()
+    ok = all(check.available for check in checks if check.required)
+    code = ExitCode.OK if ok else ExitCode.DEPENDENCY
+    if args.json:
+        envelope: dict[str, Any] = {
+            "schema": CLI_SCHEMA,
+            "command": "deps",
+            "ok": ok,
+            "result": {"checks": [check.to_dict() for check in checks]},
+            "warnings": [],
+            "error": None
+            if ok
+            else {
+                "code": "dependency_missing",
+                "message": "required dependencies are missing",
+                "hint": "see checks for details",
+            },
+        }
+        print(json.dumps(envelope, ensure_ascii=False))
+    elif not args.quiet:
+        for check in checks:
+            status = "ok" if check.available else "missing"
+            requirement = "required" if check.required else "optional"
+            version = f" {check.version}" if check.version else ""
+            detail = f" ({check.detail})" if check.detail else ""
+            print(f"{status:8} {check.name} {requirement}{version}{detail}")
+            if not check.available and check.hint:
+                print(f"         hint: {check.hint}")
+    return int(code)
+
+
+def _cmd_profiles_show(args: argparse.Namespace) -> int:
+    from docmux.build.profile import format_profile, load_profile
+
+    profile_data = load_profile(args.name)
+    if args.json:
+        envelope: dict[str, Any] = {
+            "schema": CLI_SCHEMA,
+            "command": "profiles",
+            "ok": True,
+            "result": {"name": args.name, "profile": profile_data},
+            "warnings": [],
+            "error": None,
+        }
+        print(json.dumps(envelope, ensure_ascii=False))
+    elif not args.quiet:
+        print(format_profile(profile_data))
+    return int(ExitCode.OK)
+
+
 def _emit_error(args: argparse.Namespace, error: DocmuxError) -> None:
     if getattr(args, "json", False):
         envelope: dict[str, Any] = {
@@ -407,7 +517,7 @@ def _add_create(sub: Any, common: argparse.ArgumentParser) -> None:
         parents=[common],
         help="build a document from markdown",
     )
-    parser.set_defaults(handler=_not_implemented)
+    parser.set_defaults(handler=_cmd_create)
     parser.add_argument("source", type=Path, help="input markdown file")
     parser.add_argument("-o", "--out", type=Path, metavar="OUT", help="output file")
     parser.add_argument("--to", dest="to", choices=TARGET_FORMATS)
@@ -460,14 +570,14 @@ def _add_inspect(sub: Any, common: argparse.ArgumentParser) -> None:
 
 def _add_deps(sub: Any, common: argparse.ArgumentParser) -> None:
     parser = sub.add_parser("deps", parents=[common], help="check the runtime environment")
-    parser.set_defaults(handler=_not_implemented)
+    parser.set_defaults(handler=_cmd_deps)
 
 
 def _add_profiles(sub: Any, common: argparse.ArgumentParser) -> None:
     parser = sub.add_parser("profiles", help="inspect format profiles")
     profiles = parser.add_subparsers(dest="profiles_command", required=True)
     show = profiles.add_parser("show", parents=[common], help="show the effective profile")
-    show.set_defaults(handler=_not_implemented)
+    show.set_defaults(handler=_cmd_profiles_show)
     show.add_argument("name", metavar="NAME")
 
 
