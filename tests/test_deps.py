@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -36,6 +37,37 @@ def test_browser_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     fake.write_bytes(b"x")
     monkeypatch.setenv("DOCMUX_BROWSER", str(fake))
     assert find_browser() == fake
+
+
+def test_tesseract_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from docmux.transforms.ocr import find_tesseract
+
+    fake = tmp_path / "tesseract.exe"
+    fake.write_bytes(b"x")
+    monkeypatch.setenv("DOCMUX_TESSERACT", str(fake))
+    assert find_tesseract() == fake
+
+
+def test_deps_tesseract_languages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from docmux import deps
+
+    fake = tmp_path / "tesseract.exe"
+    fake.write_bytes(b"x")
+    monkeypatch.setattr("docmux.deps.find_tesseract", lambda: fake)
+
+    def fake_run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if "--list-langs" in args:
+            out = 'List of available languages in "tessdata/" (3):\neng\nosd\nrus\n'
+        else:
+            out = "tesseract 5.4.0\n"
+        return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr("docmux.deps.subprocess.run", fake_run)
+    monkeypatch.setattr("docmux.deps.importlib.util.find_spec", lambda name: object())
+    check = deps._check_tesseract()
+    assert check.available is True
+    assert check.version == "5.4.0"
+    assert check.detail == "languages: eng, rus"
 
 
 def test_deps_contains_pandoc() -> None:

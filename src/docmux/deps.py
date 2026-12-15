@@ -12,6 +12,8 @@ from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any
 
+from docmux.transforms.ocr import find_tesseract
+
 
 @dataclass(frozen=True)
 class DependencyCheck:
@@ -129,19 +131,23 @@ def _module_version(module: str, package: str) -> str | None:
 
 
 def _check_tesseract() -> DependencyCheck:
-    if shutil.which("tesseract") is None:
+    binary = find_tesseract()
+    if binary is None:
         return DependencyCheck(
             "tesseract",
             False,
             False,
-            hint='install tesseract with language data and pip install "docmux[ocr]"',
+            hint=(
+                "install tesseract with language data, set DOCMUX_TESSERACT, "
+                'and pip install "docmux[ocr]"'
+            ),
         )
-    ok, version, _ = _run_version(["tesseract", "--version"])
+    ok, version, _ = _run_version([str(binary), "--version"])
     has_wrapper = importlib.util.find_spec("pytesseract") is not None
     languages = ""
     try:
         proc = subprocess.run(
-            ["tesseract", "--list-langs"],
+            [str(binary), "--list-langs"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -151,9 +157,9 @@ def _check_tesseract() -> DependencyCheck:
         lines = [
             line.strip()
             for line in proc.stdout.splitlines()
-            if line.strip() and " " not in line.strip()
+            if line.strip() and " " not in line.strip() and line.strip() != "osd"
         ]
-        languages = ", ".join(lines[1:]) if len(lines) > 1 else ""
+        languages = ", ".join(lines)
     except (OSError, subprocess.TimeoutExpired):
         languages = ""
     hint = None
