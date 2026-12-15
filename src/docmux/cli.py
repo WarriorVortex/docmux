@@ -404,6 +404,105 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return int(code)
 
 
+def _format_inspect(data: Any, view: str) -> str:
+    if not isinstance(data, dict) or data.get("view") != view:
+        return json.dumps(data, ensure_ascii=False, indent=2)
+    if view == "structure":
+        lines = [f"structure: {data['paragraphs']} paragraphs, {data['tables']} tables"]
+        for block in data["blocks"]:
+            if block["kind"] == "paragraph":
+                style = block.get("style") or "-"
+                lines.append(f"  {block['index']:>3} [{style}] {block['text']}")
+            else:
+                lines.append(f"  table {block['index']}: {block['rows']}x{block['columns']}")
+        return "\n".join(lines)
+    if view == "styles":
+        lines = ["styles:"]
+        for item in data["fonts"]:
+            lines.append(
+                f"  {item['font']} {item['size_pt']} pt bold={item['bold']} "
+                f"italic={item['italic']} ({item['source']}, runs={item['runs']})"
+            )
+        used = ", ".join(f"{item['style']}({item['paragraphs']})" for item in data["used"])
+        lines.append(f"  used styles: {used}")
+        return "\n".join(lines)
+    if view == "layout":
+        lines = ["layout:"]
+        for section in data["sections"]:
+            lines.append(
+                f"  section {section['index']}: "
+                f"{section['page_width_cm']}x{section['page_height_cm']} cm "
+                f"{section['orientation']}, margins "
+                f"{section['margin_left_cm']}/{section['margin_top_cm']}/"
+                f"{section['margin_right_cm']}/{section['margin_bottom_cm']} cm"
+            )
+        return "\n".join(lines)
+    if view == "tables":
+        lines = []
+        for table in data["tables"]:
+            borders = table["borders_pt"]
+            border_text = (
+                ", ".join(f"{key}={value}" for key, value in borders.items() if value is not None)
+                if borders
+                else "none"
+            )
+            lines.append(
+                f"table {table['index']}: {table['rows']}x{table['columns']}, "
+                f"borders: {border_text or 'none'}, "
+                f"header_repeat={table['header_repeat']}"
+            )
+            for cell in table["cells"]:
+                extras: list[str] = []
+                if cell["grid_span"] > 1:
+                    extras.append(f"span={cell['grid_span']}")
+                if cell["v_merge"]:
+                    extras.append(f"v_merge={cell['v_merge']}")
+                suffix = f" [{', '.join(extras)}]" if extras else ""
+                lines.append(f"  ({cell['row']},{cell['col']}) {cell['text']}{suffix}")
+        return "\n".join(lines) or "tables: none"
+    if view == "media":
+        lines = [f"media: {len(data['images'])} image(s)"]
+        for item in data["images"]:
+            alt = f" alt={item['alt']!r}" if item["alt"] else ""
+            lines.append(
+                f"  {item['index']}. {item['file']} "
+                f"{item['width_cm']}x{item['height_cm']} cm {item['anchor']}{alt}"
+            )
+        return "\n".join(lines)
+    if view == "math":
+        lines = [f"math: {data['count']} formula(s)"]
+        for item in data["equations"]:
+            lines.append(
+                f"  {item['index']}. paragraph {item['paragraph']} "
+                f"display={item['display']}: {item['text']}"
+            )
+        return "\n".join(lines)
+    return json.dumps(data, ensure_ascii=False, indent=2)
+
+
+def _cmd_inspect(args: argparse.Namespace) -> int:
+    data = api.inspect_docx(
+        args.source,
+        view=args.view,
+        select=args.select,
+        table=args.table,
+        max_items=args.max_items,
+    )
+    if args.json:
+        envelope: dict[str, Any] = {
+            "schema": CLI_SCHEMA,
+            "command": "inspect",
+            "ok": True,
+            "result": {"view": args.view, "data": data},
+            "warnings": [],
+            "error": None,
+        }
+        print(json.dumps(envelope, ensure_ascii=False))
+    elif not args.quiet:
+        print(_format_inspect(data, args.view))
+    return int(ExitCode.OK)
+
+
 def _emit_error(args: argparse.Namespace, error: DocmuxError) -> None:
     if getattr(args, "json", False):
         envelope: dict[str, Any] = {
@@ -600,7 +699,7 @@ def _add_create(sub: Any, common: argparse.ArgumentParser) -> None:
 
 def _add_inspect(sub: Any, common: argparse.ArgumentParser) -> None:
     parser = sub.add_parser("inspect", parents=[common], help="inspect docx semantics")
-    parser.set_defaults(handler=_not_implemented)
+    parser.set_defaults(handler=_cmd_inspect)
     parser.add_argument("source", type=Path, help="input docx")
     parser.add_argument(
         "--view",
