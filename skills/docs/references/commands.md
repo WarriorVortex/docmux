@@ -31,6 +31,30 @@ docmux create SOURCE.md [-o OUT] [--to docx|html|odt|rtf|epub|pptx|pdf]
 - `--profile` применяется к docx; для остальных форматов выдаётся предупреждение.
 - Профиль по умолчанию — `report`.
 
+## `edit`
+
+```
+docmux edit SOURCE (-o OUT | --in-place)
+  [--margins L/T/R/B] [--image-width N=WIDTH]...
+  [--table-borders N=P|all=P]... [--repeat-header N=on|off]...
+  [--replace OLD=>NEW]... [--font STYLE=FAMILY,SIZE[,bold][,italic]]...
+  [--dry-run] [--no-backup] [--no-validate] [--profile NAME|PATH]
+  [--json] [--quiet]
+```
+
+- Меняет только указанные узлы, остальное сохраняет.
+- Порядок применения: шрифты → поля → таблицы → картинки → текст.
+- `--margins`: `left/top/right/bottom` в см.
+- `--image-width`: `N=12cm` или `N=300px` (индекс с 1).
+- `--table-borders`: `2=0.5pt` или `all=0.5pt`.
+- `--repeat-header`: `1=on` или `1=off`.
+- `--replace`: `OLD=>NEW`; ищет в пределах абзаца, в том числе по разорванным ранам.
+- `--font`: `"Heading 1=Times New Roman,16,bold"` (флаги `bold`, `italic`).
+- `--dry-run` печатает план и ничего не пишет.
+- `--in-place` создаёт `SOURCE.bak`, если не указан `--no-backup`.
+- После правки выполняется проверка целостности (и формата, если задан профиль);
+  при ошибке файл не записывается.
+
 ## `check`
 
 ```

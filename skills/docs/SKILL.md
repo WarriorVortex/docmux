@@ -18,8 +18,8 @@ description: Читать, собирать и проверять докумен
 1. Использовать только команды `docmux`. Не писать одноразовые Python-скрипты для
    чтения и сборки docx, pptx, xlsx и pdf.
 2. В новом окружении сначала выполнить `docmux --version` и `docmux deps --json`.
-3. Источник правок — Markdown. Правки готового docx — только командой `edit`,
-   когда она появится в установленной версии.
+3. Источник правок — Markdown. Точечные правки готового docx — командой
+   `edit`; она меняет только указанные узлы и не пересобирает документ.
 4. Всегда смотреть `losses` и `warnings` в выводе и в `manifest.json`.
 5. Коды возврата:
 
@@ -63,6 +63,16 @@ docmux create report.md --to html -o report.html
 
 Профиль `report`: A4, поля 2.5/1.0/2.0/2.0 см, Times New Roman 12,
 подписи курсивом, таблицы без заливки, формулы `$...$` → OMML.
+
+### Поправить docx без пересборки
+
+```powershell
+docmux edit in.docx -o out.docx --margins 2.5/2.0/1.0/2.0 --dry-run
+docmux edit in.docx -o out.docx --replace "старое=>новое" --table-borders all=0.5pt
+docmux edit in.docx --in-place --repeat-header 1=on
+```
+
+Сначала смотреть план через `--dry-run`. При `--in-place` создаётся `.bak`.
 
 ### Проверить
 
