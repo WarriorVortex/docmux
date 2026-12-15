@@ -95,5 +95,6 @@ sh skills/install.sh --force "$HOME/.config/opencode/skills"
 
 ```powershell
 docmux --version
+docmux version --json
 docmux read lecture.pdf -o src/lecture
 ```
