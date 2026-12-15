@@ -359,26 +359,7 @@ def test_profiles_requires_subcommand() -> None:
     assert exc.value.code == ExitCode.USAGE
 
 
-def test_skill_install_parses() -> None:
-    args = parse_args(["skill", "install", "--dest", "skills", "--force"])
-    assert args.skill_command == "install"
-    assert args.dest == Path("skills")
-    assert args.force is True
-
-
-def test_skill_check_parses() -> None:
-    args = parse_args(["skill", "check", "--json"])
-    assert args.skill_command == "check"
-    assert args.json is True
-
-
-def test_skill_requires_subcommand() -> None:
-    with pytest.raises(SystemExit) as exc:
-        parse_args(["skill"])
-    assert exc.value.code == ExitCode.USAGE
-
-
 def test_unimplemented_command_reports_and_fails(capsys: pytest.CaptureFixture[str]) -> None:
-    code = main(["skill", "check"])
+    code = main(["edit", "in.docx", "-o", "out.docx", "--replace", "a=>b"])
     assert code == ExitCode.NOT_IMPLEMENTED
     assert "not implemented yet" in capsys.readouterr().err

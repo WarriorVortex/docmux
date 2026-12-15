@@ -724,17 +724,6 @@ def _add_profiles(sub: Any, common: argparse.ArgumentParser) -> None:
     show.add_argument("name", metavar="NAME")
 
 
-def _add_skill(sub: Any, common: argparse.ArgumentParser) -> None:
-    parser = sub.add_parser("skill", help="manage the docs skill")
-    commands = parser.add_subparsers(dest="skill_command", required=True)
-    install = commands.add_parser("install", parents=[common], help="install the docs skill")
-    install.set_defaults(handler=_not_implemented)
-    install.add_argument("--dest", type=Path, metavar="DIR")
-    install.add_argument("--force", action="store_true")
-    check = commands.add_parser("check", parents=[common], help="verify the skill and environment")
-    check.set_defaults(handler=_not_implemented)
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="docmux",
@@ -754,7 +743,6 @@ def build_parser() -> argparse.ArgumentParser:
     _add_inspect(sub, common)
     _add_deps(sub, common)
     _add_profiles(sub, common)
-    _add_skill(sub, common)
     return parser
 
 
