@@ -4,8 +4,8 @@
 docx, html, odt, rtf, epub, pptx и pdf.
 
 Статус: ветка `feat/read` — реализованы команды `read`, `create` (docx, html,
-odt, rtf, epub, pptx; pdf — пока нет), `check`, `inspect`, `edit`, `deps`,
-`version` и `profiles show`.
+odt, rtf, epub, pptx, pdf), `check`, `inspect`, `edit`, `deps`, `version` и
+`profiles show`.
 
 ## Версионирование
 
@@ -37,6 +37,7 @@ src/docmux/
   checks.py       правила проверки docx, Markdown и хаба
   views.py        вью inspect для docx
   edit.py         правка docx без пересборки
+  export_pdf.py   pdf через браузер или Word
   version.py      версия пакета
   contracts.py    версии контрактов
   exit_codes.py   коды возврата
@@ -65,7 +66,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m mypy
 ```
 
-Опции: `[pdf-layout]` — docling, `[ocr]` — pytesseract, `[word]` — pywin32.
+Опции: `[pdf-layout]` — docling, `[ocr]` — pytesseract. Для pdf из docx нужен
+установленный Microsoft Word (Windows, через PowerShell COM).
 
 ## Скилл для агента
 
@@ -97,4 +99,7 @@ sh skills/install.sh --force "$HOME/.config/opencode/skills"
 docmux --version
 docmux version --json
 docmux read lecture.pdf -o src/lecture
+docmux create report.md -o report.docx --profile report
+docmux create report.md -o report.pdf
+docmux create report.md -o report.pdf --pdf-engine docx --keep-docx
 ```

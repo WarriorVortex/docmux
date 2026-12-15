@@ -5,6 +5,26 @@
 
 ## [Unreleased]
 
+## [0.7.0.dev0] - 2026-12-15
+
+### Added
+
+- `create --to pdf`:
+  - `--pdf-engine direct`: pandoc HTML + MathML, CSS из профиля, печать через
+    Edge/Chromium headless;
+  - `--pdf-engine docx`: сборка docx и экспорт через Word COM (Windows,
+    PowerShell), `--keep-docx`;
+- `export_pdf.py`: генерация CSS профиля, запуск браузера и Word;
+- тесты прямого pdf и pdf через Word.
+
+### Removed
+
+- extra `[word]` с pywin32 — Word COM вызывается через PowerShell.
+
+### Changed
+
+- версия пакета повышена до `0.7.0.dev0`.
+
 ## [0.6.0.dev0] - 2026-12-15
 
 ### Added
