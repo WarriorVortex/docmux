@@ -3,10 +3,10 @@
 Превращает документы в читаемый Markdown с ресурсами и собирает из Markdown
 docx, html, odt, rtf, epub, pptx и pdf.
 
-Статус: ветка `feat/read` — реализованы команды `read` (docx, pptx, xlsx, pdf,
-html, odt, rtf, epub, md), `create` (docx, html, odt, rtf, epub, pptx; pdf —
-пока нет), `deps` и `profiles show`. Команды `check`, `inspect`, `edit`,
-`skill` пока завершаются сообщением `not implemented yet`.
+Статус: ветка `feat/read` — реализованы команды `read`, `create` (docx, html,
+odt, rtf, epub, pptx; pdf — пока нет), `check`, `deps` и `profiles show`.
+Команды `inspect`, `edit`, `skill` пока завершаются сообщением
+`not implemented yet`.
 
 ## Версионирование
 
@@ -34,7 +34,8 @@ html, odt, rtf, epub, md), `create` (docx, html, odt, rtf, epub, pptx; pdf —
 ```
 src/docmux/
   cli.py          разбор командной строки и вывод
-  api.py          read, create, deps
+  api.py          read, create, check, deps
+  checks.py       правила проверки docx, Markdown и хаба
   version.py      версия пакета
   contracts.py    версии контрактов
   exit_codes.py   коды возврата

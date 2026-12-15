@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+## [0.3.0.dev0] - 2026-12-15
+
+### Added
+
+- команда `check`: проверка docx (целостность пакета и соответствие профилю
+  `report`), Markdown (диалект и ресурсы) и хаба (манифест, файлы, хеши);
+- реестр правил: `zip.integrity`, `xml.wellformed`, `rels.broken`,
+  `media.missing`, `doc.empty`, `md.path.absolute`, `md.asset.missing`,
+  `md.math.delimiter`, `md.table.shape`, `md.heading.skip`, `fmt.*`,
+  `tbl.*`, `code.font`, `doc.toc`, `doc.pagenums`, `hub.*`;
+- отчёт `docmux/check/1`, `--json`, `--only`, `--max-findings`,
+  `--warnings-as-errors`, коды возврата `0/3/6`;
+- тесты правил, CLI и хаба.
+
+### Changed
+
+- версия пакета повышена до `0.3.0.dev0`.
+
 ## [0.2.0.dev0] - 2026-12-15
 
 ### Added
