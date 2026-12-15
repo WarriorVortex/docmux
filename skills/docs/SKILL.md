@@ -54,6 +54,8 @@ docmux read lecture.pdf -o src/lecture --quality high
 Сканированный pdf без текстового слоя требует OCR: нужны extra `[ocr]` и
 установленный Tesseract (ищется в `PATH` и типовых местах установки, путь
 можно задать `DOCMUX_TESSERACT`). Флаги: `--ocr auto|on|off`, `--ocr-lang rus+eng`.
+OCR использует `--psm 6` (единый блок текста); для колонок можно задать
+`DOCMUX_OCR_PSM=3`.
 
 ### Собрать документ
 
