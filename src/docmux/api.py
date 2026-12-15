@@ -29,6 +29,7 @@ from docmux.errors import (
     UnsupportedFormat,
     ValidationFailed,
 )
+from docmux.export_pdf import export_pdf_direct, export_pdf_word
 from docmux.losses import make_loss
 from docmux.model import Asset, BuildResult, Document, Loss, Manifest
 from docmux.transforms.markdown import apply_typography, preprocess_markdown
@@ -388,6 +389,33 @@ def read(
     )
 
 
+def _build_docx(
+    markdown_text: str,
+    profile: str,
+    base_dirs: list[Path],
+    metadata: Mapping[str, str] | None,
+    out_path: Path,
+    validate: bool,
+) -> tuple[list[Loss], list[str]]:
+    loaded_profile = load_profile(profile)
+    ast = parse_markdown(markdown_text)
+    writer = make_writer(loaded_profile, base_dirs, dict(metadata) if metadata else None)
+    writer.render(ast.get("blocks", []))
+    writer.save(out_path)
+    losses = list(writer.losses)
+    warnings = list(writer.warnings)
+    if validate:
+        from docx import Document as DocxDocument
+
+        try:
+            DocxDocument(str(out_path))
+        except Exception as exc:
+            with suppress(OSError):
+                out_path.unlink()
+            raise ValidationFailed(f"docx validation failed: {exc}") from None
+    return losses, warnings
+
+
 def _run_pandoc_target(markdown_text: str, target: str, out_path: Path, base_dir: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="docmux-create-") as temp_name:
         temp_md = Path(temp_name) / "input.md"
@@ -454,10 +482,10 @@ def create(
         target = suffix or "docx"
     if target not in CREATE_TARGETS:
         raise UnsupportedFormat(f"unsupported output format: {target}")
-    if target == "pdf":
+    if target == "pdf" and pdf_engine not in {"direct", "docx"}:
         raise DocmuxError(
-            "pdf output is not implemented yet",
-            hint="use --to docx or --to html for now",
+            f"unknown pdf engine: {pdf_engine}",
+            hint="use --pdf-engine direct or --pdf-engine docx",
         )
     if out_path is None:
         out_path = src.with_suffix(f".{target}")
@@ -477,27 +505,31 @@ def create(
     if typography:
         markdown_text = apply_typography(markdown_text)
     warnings: list[str] = []
+    base_dirs = [src.parent]
+    for extra in asset_path or []:
+        base_dirs.append(Path(extra).expanduser().resolve())
 
     if target == "docx":
+        docx_losses, docx_warnings = _build_docx(
+            markdown_text, profile, base_dirs, metadata, out_path, validate
+        )
+        losses.extend(docx_losses)
+        warnings.extend(docx_warnings)
+    elif target == "pdf":
         loaded_profile = load_profile(profile)
-        ast = parse_markdown(markdown_text)
-        base_dirs = [src.parent]
-        for extra in asset_path or []:
-            base_dirs.append(Path(extra).expanduser().resolve())
-        writer = make_writer(loaded_profile, base_dirs, dict(metadata) if metadata else None)
-        writer.render(ast.get("blocks", []))
-        writer.save(out_path)
-        losses.extend(writer.losses)
-        warnings.extend(writer.warnings)
-        if validate:
-            from docx import Document as DocxDocument
-
-            try:
-                DocxDocument(str(out_path))
-            except Exception as exc:
-                with suppress(OSError):
-                    out_path.unlink()
-                raise ValidationFailed(f"docx validation failed: {exc}") from None
+        if pdf_engine == "docx":
+            with tempfile.TemporaryDirectory(prefix="docmux-pdfdocx-") as temp_name:
+                temp_docx = Path(temp_name) / f"{src.stem}.docx"
+                docx_losses, docx_warnings = _build_docx(
+                    markdown_text, profile, base_dirs, metadata, temp_docx, validate
+                )
+                export_pdf_word(temp_docx, out_path)
+                losses.extend(docx_losses)
+                warnings.extend(docx_warnings)
+                if keep_docx:
+                    shutil.copyfile(temp_docx, out_path.with_suffix(".docx"))
+        else:
+            export_pdf_direct(markdown_text, out_path, src.parent, loaded_profile)
     else:
         _run_pandoc_target(markdown_text, target, out_path, src.parent)
 
