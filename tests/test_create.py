@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -201,6 +202,28 @@ def test_create_html(tmp_path: Path) -> None:
     html = result.path.read_text(encoding="utf-8")
     assert "Тема" in html
     assert "<math" in html
+
+
+def test_create_footnotes(tmp_path: Path) -> None:
+    source = tmp_path / "note.md"
+    source.write_text(
+        "# Тема\n\nТекст со сноской[^1] и ещё одной[^2].\n\n"
+        "[^1]: Пояснение к тексту.\n\n[^2]: Второе пояснение.\n",
+        encoding="utf-8",
+    )
+    result = create(source)
+    assert "build.footnotes" not in {loss.code for loss in result.losses}
+    with zipfile.ZipFile(result.path) as archive:
+        names = archive.namelist()
+        assert "word/footnotes.xml" in names
+        footnotes = archive.read("word/footnotes.xml").decode("utf-8")
+        document_xml = archive.read("word/document.xml").decode("utf-8")
+    assert "Пояснение к тексту." in footnotes
+    assert "Второе пояснение." in footnotes
+    assert 'w:footnoteReference w:id="1"' in document_xml
+    assert 'w:footnoteReference w:id="2"' in document_xml
+    text = "\n".join(p.text for p in DocxDocument(str(result.path)).paragraphs)
+    assert "Пояснение" not in text
 
 
 def test_create_pdf_direct(tmp_path: Path) -> None:

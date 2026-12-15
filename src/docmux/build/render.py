@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape
 
 import math2docx
 from docx import Document
@@ -31,6 +32,48 @@ PLAIN_WRAPPERS = {
 }
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp"}
 CAPTION_PREFIX_RE = r"^(?P<word>Рисунок|Таблица)\s*(?P<number>\d+)?\s*[—–-]?\s*(?P<rest>.*)$"
+FOOTNOTES_CT = "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"
+FOOTNOTES_RT = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def _footnotes_xml(notes: list[str]) -> bytes:
+    items = [
+        '<w:footnote w:type="separator" w:id="-1"><w:p><w:r>'
+        "<w:separator/></w:r></w:p></w:footnote>",
+        '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r>'
+        "<w:continuationSeparator/></w:r></w:p></w:footnote>",
+    ]
+    for index, text in enumerate(notes, start=1):
+        items.append(
+            f'<w:footnote w:id="{index}"><w:p><w:pPr>'
+            '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
+            '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>'
+            "<w:footnoteRef/></w:r>"
+            '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" '
+            'w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'
+            '<w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>'
+            f'<w:t xml:space="preserve"> {escape(text)}</w:t></w:r>'
+            "</w:p></w:footnote>"
+        )
+    payload = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+        f'<w:footnotes xmlns:w="{W_NS}">{"".join(items)}</w:footnotes>'
+    )
+    return payload.encode("utf-8")
+
+
+def _attach_footnotes(document: Any, notes: list[str]) -> None:
+    from docx.opc.packuri import PackURI
+    from docx.opc.part import Part
+
+    part = Part(
+        PackURI("/word/footnotes.xml"),
+        FOOTNOTES_CT,
+        _footnotes_xml(notes),
+        document.part.package,
+    )
+    document.part.relate_to(part, FOOTNOTES_RT)
 
 
 def plain_inlines(inlines: list[dict[str, Any]]) -> str:
@@ -157,6 +200,7 @@ class DocxWriter:
         self.base_dirs = base_dirs
         self.doc = Document()
         self.counters = {"figure": 0, "table": 0}
+        self.footnotes: list[str] = []
         self.losses: list[Loss] = []
         self.warnings: list[str] = []
         self._inline_images: list[dict[str, Any]] = []
@@ -516,16 +560,25 @@ class DocxWriter:
             elif kind == "Note":
                 note_text = plain_blocks(content)
                 if note_text:
-                    paragraph.add_run(f" ({note_text})")
-                self.losses.append(
-                    make_loss("build.footnotes", message="footnotes are rendered as plain text")
-                )
+                    self._add_footnote_reference(paragraph, note_text)
             elif kind == "RawInline":
                 fmt, raw = content[0], content[1]
                 if fmt in {"tex", "latex"}:
                     self._add_run(paragraph, str(raw), bold=bold, italic=italic)
                 else:
                     self.losses.append(make_loss("html.raw", message=f"raw {fmt} inline dropped"))
+
+    def _add_footnote_reference(self, paragraph: Paragraph, text: str) -> None:
+        self.footnotes.append(text)
+        footnote_id = len(self.footnotes)
+        run = paragraph.add_run()
+        r_pr = run._r.get_or_add_rPr()
+        vertical = OxmlElement("w:vertAlign")
+        vertical.set(qn("w:val"), "superscript")
+        r_pr.append(vertical)
+        reference = OxmlElement("w:footnoteReference")
+        reference.set(qn("w:id"), str(footnote_id))
+        run._r.append(reference)
 
     def _image_width_cm(self, path: Path, width_spec: str | None) -> float:
         if width_spec:
@@ -812,6 +865,8 @@ class DocxWriter:
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
+        if self.footnotes:
+            _attach_footnotes(self.doc, self.footnotes)
         temp_path = path.with_name(path.name + ".tmp")
         self.doc.save(str(temp_path))
         temp_path.replace(path)

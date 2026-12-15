@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- сноски в docx: Markdown `[^1]` создаёт настоящую сноску Word
+  (`word/footnotes.xml`), потеря `build.footnotes` больше не возникает;
+- тест сносок.
+
 ## [0.7.0.dev0] - 2026-12-15
 
 ### Added
