@@ -33,6 +33,7 @@ from docmux.model import Asset, BuildResult, Document, Loss, Manifest
 from docmux.transforms.markdown import apply_typography, preprocess_markdown
 from docmux.transforms.stats import compute_stats
 from docmux.version import __version__
+from docmux.views import inspect_docx as inspect_docx
 
 CREATE_TARGETS = ("docx", "html", "odt", "rtf", "epub", "pptx", "pdf")
 
