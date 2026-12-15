@@ -328,6 +328,15 @@ def test_read_pdf_extracts_images(tmp_path: Path) -> None:
     assert "images.skipped" not in codes
 
 
+def test_clean_table_rejects_noise() -> None:
+    from docmux.adapters.pdf import _clean_table
+
+    assert _clean_table([["Г п", ""], ["", "еометрические преобразования"]]) is None
+    assert _clean_table([["", ""], ["", ""]]) is None
+    assert _clean_table([["A", "B"], ["1", "2"]]) == [["A", "B"], ["1", "2"]]
+    assert _clean_table([["A", "", ""], ["1", "", "2"]]) == [["A", ""], ["1", "2"]]
+
+
 def test_read_pdf_places_images_between_text(tmp_path: Path) -> None:
     source = make_pdf_two_texts_with_image(tmp_path / "order.pdf")
     doc = read(source)

@@ -40,8 +40,8 @@ def _join_lines(lines: list[str]) -> str:
     for line in lines:
         if not text:
             text = line
-        elif text.endswith("-") and line[:1].islower():
-            text = text[:-1] + line
+        elif text.endswith("-"):
+            text = text + line
         else:
             text += " " + line
     return text
@@ -221,6 +221,23 @@ def _assemble_page_blocks(items: list[tuple[float, int, str, Any]]) -> list[str]
     return blocks
 
 
+def _clean_table(rows: list[list[Any]]) -> list[list[str]] | None:
+    normalized = [[" ".join(_escape_cell(cell).split()) for cell in row] for row in rows]
+    normalized = [row for row in normalized if any(cell for cell in row)]
+    if len(normalized) < 2:
+        return None
+    width = max(len(row) for row in normalized)
+    padded = [row + [""] * (width - len(row)) for row in normalized]
+    keep_columns = [column for column in range(width) if any(row[column] for row in padded)]
+    if len(keep_columns) < 2:
+        return None
+    cleaned = [[row[column] for column in keep_columns] for row in padded]
+    non_empty = sum(1 for row in cleaned for cell in row if cell)
+    if non_empty < 3:
+        return None
+    return cleaned
+
+
 class PdfAdapter:
     name = "pdfplumber"
     formats = frozenset({"pdf"})
@@ -327,6 +344,9 @@ class PdfAdapter:
                     except Exception:
                         table_errors += 1
                         continue
+                    cleaned = _clean_table(rows)
+                    if cleaned is None:
+                        continue
                     bbox = getattr(table_object, "bbox", None)
                     top = float(page.height)
                     if bbox is not None and len(bbox) >= 4:
@@ -339,8 +359,7 @@ class PdfAdapter:
                             )
                         )
                         top = float(bbox[1])
-                    rendered_rows = [[_escape_cell(cell) for cell in row] for row in rows if row]
-                    rendered = _table_markdown(rendered_rows)
+                    rendered = _table_markdown(cleaned)
                     if rendered:
                         table_items.append((top, len(table_items), "table", rendered))
 
