@@ -4,20 +4,36 @@ import hashlib
 import json
 import mimetypes
 import shutil
+import subprocess
+import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from docmux.adapters import Adapter, ReadOptions
+from docmux.build.parse import parse_markdown
+from docmux.build.profile import load_profile
+from docmux.build.render import make_writer
 from docmux.contracts import MANIFEST_SCHEMA
+from docmux.deps import DependencyCheck, collect_deps
 from docmux.dispatch import build_registry, detect_format, select_adapter
-from docmux.errors import DocmuxError
+from docmux.errors import (
+    CorruptDocument,
+    DependencyMissing,
+    DocmuxError,
+    UnsupportedFormat,
+    ValidationFailed,
+)
 from docmux.losses import make_loss
-from docmux.model import Asset, Document, Loss, Manifest
+from docmux.model import Asset, BuildResult, Document, Loss, Manifest
+from docmux.transforms.markdown import apply_typography, preprocess_markdown
 from docmux.transforms.stats import compute_stats
 from docmux.version import __version__
+
+CREATE_TARGETS = ("docx", "html", "odt", "rtf", "epub", "pptx", "pdf")
 
 
 def _sha256(path: Path) -> str:
@@ -367,3 +383,129 @@ def read(
         out=out_dir,
         skipped=False,
     )
+
+
+def _run_pandoc_target(markdown_text: str, target: str, out_path: Path, base_dir: Path) -> None:
+    with tempfile.TemporaryDirectory(prefix="docmux-create-") as temp_name:
+        temp_md = Path(temp_name) / "input.md"
+        temp_md.write_text(markdown_text, encoding="utf-8")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        command = [
+            "pandoc",
+            str(temp_md),
+            "-t",
+            target,
+            "-o",
+            str(out_path),
+            "--resource-path",
+            str(base_dir),
+        ]
+        if target == "html":
+            command += ["--standalone", "--mathml", "--embed-resources"]
+        try:
+            proc = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=120,
+            )
+        except FileNotFoundError:
+            raise DependencyMissing(
+                "pandoc not found", hint="install pandoc 3.1 or newer"
+            ) from None
+        except subprocess.TimeoutExpired:
+            raise DocmuxError("pandoc timed out while building the document") from None
+        if proc.returncode != 0:
+            detail = proc.stderr.strip().splitlines()
+            tail = detail[-1] if detail else f"exit code {proc.returncode}"
+            raise CorruptDocument(f"pandoc failed to build {target}: {tail}")
+
+
+def create(
+    source: str | Path,
+    *,
+    out: str | Path | None = None,
+    to: str | None = None,
+    profile: str = "report",
+    dialect: str = "auto",
+    typography: bool = False,
+    asset_path: Sequence[str | Path] | None = None,
+    metadata: Mapping[str, str] | None = None,
+    pdf_engine: str = "direct",
+    keep_docx: bool = False,
+    validate: bool = True,
+    force: bool = False,
+) -> BuildResult:
+    src = Path(source).expanduser().resolve()
+    if not src.exists():
+        raise DocmuxError(f"input file not found: {source}", hint="check the path")
+    if not src.is_file():
+        raise DocmuxError(f"input is not a file: {source}", hint="pass a markdown file")
+
+    out_path = Path(out).expanduser().resolve() if out is not None else None
+    target = to.lower() if to is not None else ""
+    if not target:
+        suffix = out_path.suffix.lower().lstrip(".") if out_path is not None else ""
+        target = suffix or "docx"
+    if target not in CREATE_TARGETS:
+        raise UnsupportedFormat(f"unsupported output format: {target}")
+    if target == "pdf":
+        raise DocmuxError(
+            "pdf output is not implemented yet",
+            hint="use --to docx or --to html for now",
+        )
+    if out_path is None:
+        out_path = src.with_suffix(f".{target}")
+    elif out_path.suffix.lower().lstrip(".") != target:
+        raise DocmuxError(f"--to {target} does not match output extension '{out_path.suffix}'")
+    if out_path.exists() and not force:
+        raise DocmuxError(
+            f"output file already exists: {out_path}", hint="use --force to overwrite"
+        )
+
+    try:
+        raw = src.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise CorruptDocument(f"cannot read markdown source: {exc}") from None
+
+    markdown_text, losses = preprocess_markdown(raw, dialect=dialect, base_dir=src.parent)
+    if typography:
+        markdown_text = apply_typography(markdown_text)
+    warnings: list[str] = []
+
+    if target == "docx":
+        loaded_profile = load_profile(profile)
+        ast = parse_markdown(markdown_text)
+        base_dirs = [src.parent]
+        for extra in asset_path or []:
+            base_dirs.append(Path(extra).expanduser().resolve())
+        writer = make_writer(loaded_profile, base_dirs, dict(metadata) if metadata else None)
+        writer.render(ast.get("blocks", []))
+        writer.save(out_path)
+        losses.extend(writer.losses)
+        warnings.extend(writer.warnings)
+        if validate:
+            from docx import Document as DocxDocument
+
+            try:
+                DocxDocument(str(out_path))
+            except Exception as exc:
+                with suppress(OSError):
+                    out_path.unlink()
+                raise ValidationFailed(f"docx validation failed: {exc}") from None
+    else:
+        _run_pandoc_target(markdown_text, target, out_path, src.parent)
+
+    return BuildResult(
+        path=out_path,
+        format=target,
+        pages=None,
+        stats=compute_stats(markdown_text),
+        losses=losses,
+    )
+
+
+def deps() -> list[DependencyCheck]:
+    return collect_deps()

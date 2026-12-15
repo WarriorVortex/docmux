@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from docmux.api import read
+from docmux.api import create, read
 from docmux.version import __version__
 
-__all__ = ["__version__", "read"]
+__all__ = ["__version__", "create", "read"]
