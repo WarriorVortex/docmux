@@ -5,6 +5,27 @@
 
 ## [Unreleased]
 
+## [0.11.0.dev0] - 2026-12-16
+
+### Added
+
+- explicit image extraction modes `read --images all|hybrid|none` (API:
+  `images` accepts the same values plus legacy `True`/`False`):
+  - `hybrid` (default) extracts images from pages without text and full-page
+    content images, skipping only repeated full-page background templates;
+  - `all` extracts every image object;
+  - `none` / `--no-images` disables extraction;
+- loss codes `images.disabled` and `images.background`; `images.skipped` remains
+  for other extraction failures;
+- image mode is stored in `manifest.adapter.options.images` and invalidates
+  cached output when changed;
+- tests for PDF image-only pages, repeated backgrounds, PPTX `none` mode and
+  legacy `images=False`.
+
+### Changed
+
+- version bumped to `0.11.0.dev0`.
+
 ## [0.10.0.dev0] - 2026-12-16
 
 ### Added

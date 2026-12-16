@@ -29,7 +29,10 @@
 
 - `headings.none` — заголовки не найдены;
 - `tables.merged` — объединённые ячейки сплющены;
-- `images.skipped` — изображения не извлечены (`--no-images`);
+- `images.disabled` — извлечение изображений отключено (`--images none` или `--no-images`);
+- `images.background` — в режиме `hybrid` пропущены повторяющиеся фоновые
+  полноформатные изображения;
+- `images.skipped` — изображения не удалось извлечь по другой причине;
 - `images.external` — внешние ссылки на изображения;
 - `images.svg` — SVG не встраивается в docx;
 - `headers.footers`, `comments` — колонтитулы и комментарии не переносятся;
