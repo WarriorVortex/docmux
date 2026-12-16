@@ -12,6 +12,7 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from docmux.adapters.base import ReadOptions
 from docmux.errors import CorruptDocument, DocmuxError
+from docmux.locators import compose_segments
 from docmux.losses import make_loss
 from docmux.model import Document, Loss, Manifest
 from docmux.ranges import filter_indices
@@ -102,7 +103,7 @@ class PptxAdapter:
         warnings: list[str] = []
         groups = [0]
         charts = 0
-        parts: list[str] = []
+        segments: list[tuple[str, int, str | None, str]] = []
 
         for index in indices:
             slide = slides[index - 1]
@@ -155,9 +156,9 @@ class PptxAdapter:
                 notes = _clean_text(slide.notes_slide.notes_text_frame.text).strip()
                 if notes:
                     slide_parts.append("> Заметки: " + " ".join(notes.split()))
-            parts.append("\n\n".join(slide_parts))
+            segments.append(("slide", index, None, "\n\n".join(slide_parts)))
 
-        md = "\n\n".join(parts).strip("\n") + "\n"
+        md, locators = compose_segments(segments)
 
         if groups[0]:
             losses.append(
@@ -205,4 +206,4 @@ class PptxAdapter:
             losses=losses,
             warnings=warnings,
         )
-        return Document(md=md, assets=sink.assets, manifest=manifest, path=path)
+        return Document(md=md, assets=sink.assets, manifest=manifest, path=path, locators=locators)

@@ -11,6 +11,7 @@ from pypdf import PdfReader
 
 from docmux.adapters.base import ReadOptions
 from docmux.errors import CorruptDocument, DependencyMissing, DocmuxError
+from docmux.locators import compose_segments
 from docmux.losses import make_loss
 from docmux.model import Document, Loss, Manifest
 from docmux.ranges import filter_indices
@@ -262,7 +263,7 @@ class PdfAdapter:
 
         losses: list[Loss] = []
         warnings: list[str] = []
-        parts: list[str] = []
+        segments: list[tuple[str, int, str | None, str]] = []
         pages_with_text = 0
         pages_ocr = 0
         skipped_images = 0
@@ -328,7 +329,7 @@ class PdfAdapter:
                 if used_ocr:
                     blocks = _lines_to_paragraphs(ocr_text)
                     if blocks:
-                        parts.append("\n\n".join(blocks))
+                        segments.append(("page", index, None, "\n\n".join(blocks)))
                     continue
 
                 table_boxes: list[tuple[float, float, float, float]] = []
@@ -396,7 +397,7 @@ class PdfAdapter:
 
                 page_blocks = _assemble_page_blocks(items)
                 if page_blocks:
-                    parts.append("\n\n".join(page_blocks))
+                    segments.append(("page", index, None, "\n\n".join(page_blocks)))
 
         if pages_with_text == 0:
             hint = "install OCR support with the ocr extra and tesseract, then retry"
@@ -429,7 +430,7 @@ class PdfAdapter:
                 )
             )
 
-        md = "\n\n".join(parts).strip("\n") + "\n"
+        md, locators = compose_segments(segments)
         coverage = {
             "pages": total,
             "pages_with_text": pages_with_text,
@@ -447,4 +448,4 @@ class PdfAdapter:
             losses=losses,
             warnings=warnings,
         )
-        return Document(md=md, assets=sink.assets, manifest=manifest, path=path)
+        return Document(md=md, assets=sink.assets, manifest=manifest, path=path, locators=locators)

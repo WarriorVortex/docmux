@@ -30,8 +30,9 @@ from docmux.errors import (
     ValidationFailed,
 )
 from docmux.export_pdf import export_pdf_direct, export_pdf_word
+from docmux.locators import load_locators, write_locators
 from docmux.losses import make_loss
-from docmux.model import Asset, BuildResult, Document, Loss, Manifest
+from docmux.model import Asset, BuildResult, Document, Locator, Loss, Manifest
 from docmux.transforms.markdown import apply_typography, preprocess_markdown
 from docmux.transforms.stats import compute_stats
 from docmux.version import __version__
@@ -190,6 +191,14 @@ def _outputs_modified(manifest: Manifest, out_dir: Path) -> bool:
         expected = hashes.get(rel)
         if not path.is_file() or not isinstance(expected, str) or _sha256(path) != expected:
             return True
+    locators_name = manifest.output.get("locators")
+    if locators_name is not None:
+        locators_digest = manifest.output.get("locators_sha256")
+        if not isinstance(locators_name, str) or not isinstance(locators_digest, str):
+            return True
+        locators_path = out_dir / locators_name
+        if not locators_path.is_file() or _sha256(locators_path) != locators_digest:
+            return True
     return False
 
 
@@ -208,6 +217,16 @@ def _assets_from_manifest(manifest: Manifest, out_dir: Path) -> list[Asset]:
     return assets
 
 
+def _locators_from_existing(manifest: Manifest, out_dir: Path) -> tuple[Locator, ...]:
+    locators_name = manifest.output.get("locators")
+    if not isinstance(locators_name, str):
+        return ()
+    try:
+        return load_locators(out_dir / locators_name)
+    except (OSError, ValueError):
+        return ()
+
+
 def _document_from_existing(manifest: Manifest, out_dir: Path, source: Path) -> Document:
     md_name = str(manifest.output["md"])
     md = (out_dir / md_name).read_text(encoding="utf-8")
@@ -218,6 +237,7 @@ def _document_from_existing(manifest: Manifest, out_dir: Path, source: Path) -> 
         path=source,
         out=out_dir,
         skipped=True,
+        locators=_locators_from_existing(manifest, out_dir),
     )
 
 
@@ -337,6 +357,10 @@ def read(
 
     md_name = f"{src.stem}.md"
     (out_dir / md_name).write_text(md_text, encoding="utf-8", newline="\n")
+    locators_path = out_dir / "locators.json"
+    locators_path.unlink(missing_ok=True)
+    if result.locators:
+        write_locators(locators_path, result.locators)
     asset_paths = [f"{assets_name}/{asset.name}" for asset in result.assets]
     output: dict[str, Any] = {
         "md": md_name,
@@ -346,6 +370,9 @@ def read(
             rel: _sha256(asset.path) for rel, asset in zip(asset_paths, result.assets, strict=True)
         },
     }
+    if result.locators:
+        output["locators"] = "locators.json"
+        output["locators_sha256"] = _sha256(locators_path)
     renamed = result.manifest.output.get("assets_renamed")
     if renamed:
         output["assets_renamed"] = renamed
@@ -386,6 +413,7 @@ def read(
         path=src,
         out=out_dir,
         skipped=False,
+        locators=result.locators,
     )
 
 
