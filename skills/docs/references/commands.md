@@ -5,7 +5,8 @@
 ```
 docmux read SOURCE [-o DIR] [--assets NAME] [--adapter NAME]
   [--quality standard|high] [--pages RANGE] [--slides RANGE] [--sheets LIST]
-  [--no-images] [--track-changes accept|all|reject] [--encoding auto|utf-8|cp1251]
+  [--images all|hybrid|none] [--no-images] [--track-changes accept|all|reject]
+  [--encoding auto|utf-8|cp1251]
   [--ocr auto|on|off] [--ocr-lang LANGS] [--vault DIR]
   [--timeout SEC] [--max-pages N] [--max-rows N] [--force]
 ```
@@ -15,7 +16,14 @@ docmux read SOURCE [-o DIR] [--assets NAME] [--adapter NAME]
 - Для PDF, PPTX и XLSX дополнительно пишется `locators.json` (`docmux/locators/1`):
   1-базные диапазоны строк для страниц, слайдов и листов; Markdown не меняется.
 - По умолчанию `-o` — `<каталог входа>/<stem>/`.
-- `--no-images` → потери `images.skipped`.
+- `--images hybrid` (по умолчанию) — извлекает контентные картинки, включая
+  страницы без текста; пропускает только повторяющийся полноформатный фон
+  (`images.background`).
+- `--images all` — извлекает все image-объекты, включая фоны и полноформатные
+  сканы; `--images none` (или `--no-images`) — без извлечения, потеря
+  `images.disabled` с числом картинок.
+- Режим входит в `manifest.adapter.options.images` и учитывается при проверке
+  совместимости выходного каталога.
 - `--quality high` для pdf включает docling (extra `[pdf-layout]`).
 - `--ocr auto` включает Tesseract для страниц без текста, если движок доступен;
   Tesseract ищется в `PATH` и типовых местах установки, путь можно задать

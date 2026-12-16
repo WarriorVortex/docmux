@@ -11,6 +11,8 @@ SEVERITY: Final[dict[str, str]] = {
     "tables.merged": "warning",
     "tables.nested": "warning",
     "images.skipped": "info",
+    "images.disabled": "info",
+    "images.background": "info",
     "images.anchored": "warning",
     "images.external": "warning",
     "images.svg": "warning",

@@ -133,13 +133,20 @@ rewrite the output. Existing outputs are not overwritten without `--force`.
 ```text
 docmux read SOURCE [-o DIR] [--assets NAME] [--adapter NAME]
   [--quality standard|high] [--pages RANGE] [--slides RANGE] [--sheets LIST]
-  [--no-images] [--track-changes accept|all|reject] [--encoding auto|utf-8|cp1251]
+  [--images all|hybrid|none] [--no-images] [--track-changes accept|all|reject]
+  [--encoding auto|utf-8|cp1251]
   [--ocr auto|on|off] [--ocr-lang LANGS] [--vault DIR]
   [--timeout SEC] [--max-pages N] [--max-rows N] [--force]
 ```
 
 - With no `-o`, output goes to `<source directory>/<stem>/`.
-- `--no-images` skips images and records the `images.skipped` loss.
+- `--images hybrid` (default) extracts content images and skips repeated full-page
+  backgrounds (`images.background`); image-only pages are treated as content.
+- `--images all` extracts every image object, including full-page images and
+  backgrounds; `--images none` (or `--no-images`) disables extraction and records
+  `images.disabled` with the number of images that were not extracted.
+- The selected mode is stored in `manifest.adapter.options.images` and is part
+  of cache compatibility.
 - `--quality high` enables docling for PDF input when `[pdf-layout]` is installed.
 - `--ocr auto` (default) runs Tesseract on PDF pages that have no text layer
   when the engine is available; `--ocr on` requires it; `--ocr off` disables it.
@@ -240,7 +247,7 @@ plus selected Obsidian extensions, with explicit rules:
 - if a document has no headings, `read` emits the `headings.none` warning and
   produces flat Markdown;
 - losses are stable codes recorded in `manifest.json` (for example
-  `pdf.ocr`, `images.skipped`, `headings.none`).
+  `pdf.ocr`, `images.disabled`, `images.background`, `headings.none`).
 
 ## Contracts and versioning
 

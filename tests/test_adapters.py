@@ -34,7 +34,7 @@ def test_read_options_defaults() -> None:
     assert options.pages is None
     assert options.slides is None
     assert options.sheets is None
-    assert options.images is True
+    assert options.images == "hybrid"
     assert options.track_changes == "accept"
     assert options.encoding == "auto"
     assert options.vault is None

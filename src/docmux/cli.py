@@ -205,6 +205,9 @@ def _print_read_human(doc: Document, verbose: bool) -> None:
 
 
 def _cmd_read(args: argparse.Namespace) -> int:
+    if args.no_images and args.images is not None and args.images != "none":
+        raise DocmuxError("cannot combine --no-images with --images " + args.images)
+    images = args.images if args.images is not None else ("none" if args.no_images else "hybrid")
     doc = api.read(
         args.source,
         out=args.out,
@@ -214,7 +217,7 @@ def _cmd_read(args: argparse.Namespace) -> int:
         pages=args.pages,
         slides=args.slides,
         sheets=args.sheets,
-        images=not args.no_images,
+        images=images,
         track_changes=args.track_changes,
         encoding=args.encoding,
         vault=args.vault,
@@ -624,6 +627,12 @@ def _add_read(sub: Any, common: argparse.ArgumentParser) -> None:
     parser.add_argument("--pages", type=_page_range, metavar="RANGE")
     parser.add_argument("--slides", type=_page_range, metavar="RANGE")
     parser.add_argument("--sheets", type=_csv_tokens, metavar="LIST")
+    parser.add_argument(
+        "--images",
+        choices=("all", "hybrid", "none"),
+        default=None,
+        help="image extraction mode: all, hybrid (default) or none",
+    )
     parser.add_argument("--no-images", action="store_true", help="skip image extraction")
     parser.add_argument(
         "--track-changes",

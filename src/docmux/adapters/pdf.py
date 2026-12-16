@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+from collections import Counter
 from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any
@@ -103,6 +104,40 @@ def _is_full_page_image(meta: Any, page_width: float, page_height: float) -> boo
         return False
     page_area = page_width * page_height
     return page_area > 0 and area >= 0.8 * page_area
+
+
+def _full_page_digest(reader_page: Any, meta: Any) -> str | None:
+    target = str(meta.get("name") or "").split(".")[0]
+    try:
+        images = list(reader_page.images)
+    except Exception:
+        return None
+    candidates = [
+        item for item in images if Path(str(getattr(item, "name", "") or "")).stem == target
+    ]
+    if not candidates:
+        candidates = images
+    for item in candidates:
+        try:
+            return hashlib.sha256(bytes(item.data)).hexdigest()
+        except Exception:
+            continue
+    return None
+
+
+def _background_image_hashes(pdf: Any, reader: PdfReader, indices: list[int]) -> set[str]:
+    counts: Counter[str] = Counter()
+    for index in indices:
+        page = pdf.pages[index - 1]
+        metas = list(getattr(page, "images", None) or [])
+        if len(metas) != 1:
+            continue
+        if not _is_full_page_image(metas[0], float(page.width), float(page.height)):
+            continue
+        digest = _full_page_digest(reader.pages[index - 1], metas[0])
+        if digest is not None:
+            counts[digest] += 1
+    return {digest for digest, count in counts.items() if count >= 2}
 
 
 def _inside_table(line: Any, boxes: list[tuple[float, float, float, float]]) -> bool:
@@ -266,8 +301,10 @@ class PdfAdapter:
         segments: list[tuple[str, int, str | None, str]] = []
         pages_with_text = 0
         pages_ocr = 0
-        skipped_images = 0
+        disabled_images = 0
+        background_images = 0
         table_errors = 0
+        image_mode = options.images
         sink = AssetSink(options.assets_dir, options.assets_name)
         seen_hashes: set[str] = set()
 
@@ -289,6 +326,9 @@ class PdfAdapter:
                         "and tesseract with language data"
                     ),
                 )
+            background_hashes = (
+                _background_image_hashes(pdf, reader, indices) if image_mode == "hybrid" else set()
+            )
 
             for index in indices:
                 page = pdf.pages[index - 1]
@@ -325,9 +365,29 @@ class PdfAdapter:
                     pages_with_text += 1
 
                 image_meta = list(getattr(page, "images", None) or [])
+                background_skip = False
+                if image_meta and image_mode == "none":
+                    disabled_images += len(image_meta)
+                elif (
+                    image_meta
+                    and image_mode == "hybrid"
+                    and len(image_meta) == 1
+                    and _is_full_page_image(image_meta[0], float(page.width), float(page.height))
+                ):
+                    digest = _full_page_digest(reader.pages[index - 1], image_meta[0])
+                    if digest is not None and digest in background_hashes:
+                        background_skip = True
+                        background_images += len(image_meta)
 
                 if used_ocr:
                     blocks = _lines_to_paragraphs(ocr_text)
+                    if image_meta and image_mode != "none" and not background_skip:
+                        try:
+                            pairs = _extract_page_images(reader.pages[index - 1], sink, seen_hashes)
+                            positioned = _position_images(pairs, image_meta, float(page.height))
+                            blocks.extend(f"![]({ref})" for _, ref in positioned)
+                        except Exception as exc:
+                            warnings.append(f"page {index}: image extraction failed: {exc}")
                     if blocks:
                         segments.append(("page", index, None, "\n\n".join(blocks)))
                     continue
@@ -369,22 +429,16 @@ class PdfAdapter:
                 ]
 
                 image_items: list[tuple[float, int, str, str]] = []
-                if not used_ocr:
-                    full_page = len(image_meta) == 1 and _is_full_page_image(
-                        image_meta[0], float(page.width), float(page.height)
-                    )
-                    if options.images and native_lines and not full_page:
-                        try:
-                            pairs = _extract_page_images(reader.pages[index - 1], sink, seen_hashes)
-                            positioned = _position_images(pairs, image_meta, float(page.height))
-                            image_items = [
-                                (top, order, "image", ref)
-                                for order, (top, ref) in enumerate(positioned)
-                            ]
-                        except Exception as exc:
-                            warnings.append(f"page {index}: image extraction failed: {exc}")
-                    elif image_meta:
-                        skipped_images += len(image_meta)
+                if image_meta and image_mode != "none" and not background_skip:
+                    try:
+                        pairs = _extract_page_images(reader.pages[index - 1], sink, seen_hashes)
+                        positioned = _position_images(pairs, image_meta, float(page.height))
+                        image_items = [
+                            (top, order, "image", ref)
+                            for order, (top, ref) in enumerate(positioned)
+                        ]
+                    except Exception as exc:
+                        warnings.append(f"page {index}: image extraction failed: {exc}")
 
                 items: list[tuple[float, int, str, Any]] = []
                 for order, table_item in enumerate(table_items):
@@ -413,12 +467,20 @@ class PdfAdapter:
                     message="text is obtained via OCR; verify it manually",
                 )
             )
-        if skipped_images:
+        if disabled_images:
             losses.append(
                 make_loss(
-                    "images.skipped",
-                    count=skipped_images,
-                    message="images were not extracted",
+                    "images.disabled",
+                    count=disabled_images,
+                    message="image extraction is disabled",
+                )
+            )
+        if background_images:
+            losses.append(
+                make_loss(
+                    "images.background",
+                    count=background_images,
+                    message="background images were skipped",
                 )
             )
         if table_errors:

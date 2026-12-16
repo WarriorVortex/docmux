@@ -103,6 +103,7 @@ class PptxAdapter:
         warnings: list[str] = []
         groups = [0]
         charts = 0
+        disabled_images = 0
         segments: list[tuple[str, int, str | None, str]] = []
 
         for index in indices:
@@ -132,15 +133,17 @@ class PptxAdapter:
                         body.append(chart_md)
                     continue
                 if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
-                    if options.images:
-                        ref = sink.add_bytes(
-                            shape.image.blob,
-                            "." + shape.image.ext,
-                            shape.image.content_type or "application/octet-stream",
-                            original=getattr(shape, "name", None),
-                        )
-                        if ref:
-                            body.append(f"![]({ref})")
+                    if options.images == "none":
+                        disabled_images += 1
+                        continue
+                    ref = sink.add_bytes(
+                        shape.image.blob,
+                        "." + shape.image.ext,
+                        shape.image.content_type or "application/octet-stream",
+                        original=getattr(shape, "name", None),
+                    )
+                    if ref:
+                        body.append(f"![]({ref})")
                     continue
                 if shape.has_text_frame:
                     for paragraph in shape.text_frame.paragraphs:
@@ -166,6 +169,14 @@ class PptxAdapter:
                     "pptx.grouped",
                     count=groups[0],
                     message="grouped shapes are flattened",
+                )
+            )
+        if disabled_images:
+            losses.append(
+                make_loss(
+                    "images.disabled",
+                    count=disabled_images,
+                    message="image extraction is disabled",
                 )
             )
         if charts:

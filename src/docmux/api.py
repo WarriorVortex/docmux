@@ -39,6 +39,19 @@ from docmux.version import __version__
 from docmux.views import inspect_docx as inspect_docx
 
 CREATE_TARGETS = ("docx", "html", "odt", "rtf", "epub", "pptx", "pdf")
+IMAGES_MODES = ("all", "hybrid", "none")
+
+
+def _normalize_images(value: bool | str) -> str:
+    if isinstance(value, bool):
+        return "hybrid" if value else "none"
+    mode = str(value).strip().lower()
+    if mode not in IMAGES_MODES:
+        raise DocmuxError(
+            f"unknown images mode: {value}",
+            hint="use --images all|hybrid|none",
+        )
+    return mode
 
 
 def _sha256(path: Path) -> str:
@@ -117,7 +130,7 @@ def _options_snapshot(
     pages: str | None,
     slides: str | None,
     sheets: tuple[str, ...] | None,
-    images: bool,
+    images: str,
     track_changes: str,
     encoding: str,
     vault: Path | None,
@@ -251,7 +264,7 @@ def read(
     pages: str | None = None,
     slides: str | None = None,
     sheets: Sequence[str] | None = None,
-    images: bool = True,
+    images: bool | str = "hybrid",
     track_changes: str = "accept",
     encoding: str = "auto",
     vault: str | Path | None = None,
@@ -279,12 +292,13 @@ def read(
 
     sheets_tuple = tuple(sheets) if sheets else None
     vault_path = Path(vault).expanduser().resolve() if vault is not None else None
+    images_mode = _normalize_images(images)
     options = _options_snapshot(
         quality=quality,
         pages=pages,
         slides=slides,
         sheets=sheets_tuple,
-        images=images,
+        images=images_mode,
         track_changes=track_changes,
         encoding=encoding,
         vault=vault_path,
@@ -329,7 +343,7 @@ def read(
         pages=pages,
         slides=slides,
         sheets=sheets_tuple,
-        images=images,
+        images=images_mode,
         track_changes=track_changes,
         encoding=encoding,
         vault=vault_path,
