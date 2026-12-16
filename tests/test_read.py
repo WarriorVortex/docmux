@@ -466,3 +466,109 @@ def test_cli_read_quiet(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == ""
+
+
+def _locators_doc(path: Path) -> tuple[dict[str, object], str]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data, path.read_text(encoding="utf-8")
+
+
+def _slice_lines(md: str, unit: dict[str, object]) -> str:
+    start = int(unit["line_start"])
+    end = int(unit["line_end"])
+    return "\n".join(md.splitlines()[start - 1 : end])
+
+
+def test_read_pdf_writes_locators_and_keeps_idempotency(tmp_path: Path) -> None:
+    source = make_pdf(tmp_path / "lecture.pdf")
+    doc = read(source)
+    out_dir = tmp_path / "lecture"
+    locators_path = out_dir / "locators.json"
+    assert locators_path.is_file()
+    assert doc.locators
+    locator = doc.locators[0]
+    assert (locator.kind, locator.index) == ("page", 1)
+    data, _ = _locators_doc(locators_path)
+    assert data["schema"] == "docmux/locators/1"
+    units = data["units"]
+    assert isinstance(units, list)
+    assert units[0]["kind"] == "page"
+    assert units[0]["index"] == 1
+    assert "Hello PDF world" in _slice_lines(doc.md, units[0])
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["output"]["locators"] == "locators.json"
+    again = read(source)
+    assert again.skipped is True
+    assert again.locators == doc.locators
+    locators_path.write_text('{"schema":"docmux/locators/1","units":[]}\n', encoding="utf-8")
+    with pytest.raises(DocmuxError, match="md or assets were modified"):
+        read(source)
+
+
+def test_read_pdf_multipage_locators_map_each_page(tmp_path: Path) -> None:
+    content1 = b"BT /F1 12 Tf 72 720 Td (First page) Tj ET"
+    content2 = b"BT /F1 12 Tf 72 720 Td (Second page) Tj ET"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 7 0 R >> >> >>",
+        b"<< /Length " + str(len(content1)).encode() + b" >>\nstream\n" + content1 + b"\nendstream",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R "
+        b"/Resources << /Font << /F1 7 0 R >> >> >>",
+        b"<< /Length " + str(len(content2)).encode() + b" >>\nstream\n" + content2 + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    source = _write_pdf(tmp_path / "two.pdf", objects)
+    doc = read(source)
+    assert [(loc.kind, loc.index) for loc in doc.locators] == [("page", 1), ("page", 2)]
+    first, second = doc.locators
+    assert first.line_end < second.line_start
+    data, _ = _locators_doc(tmp_path / "two" / "locators.json")
+    units = data["units"]
+    assert isinstance(units, list)
+    assert "First page" in _slice_lines(doc.md, units[0])
+    assert "Second page" in _slice_lines(doc.md, units[1])
+    assert "First page" not in _slice_lines(doc.md, units[1])
+
+
+def test_read_pptx_writes_slide_locators(tmp_path: Path) -> None:
+    source = make_pptx(tmp_path / "slides.pptx")
+    doc = read(source)
+    assert [(loc.kind, loc.index) for loc in doc.locators] == [
+        ("slide", 1),
+        ("slide", 2),
+        ("slide", 3),
+    ]
+    data, _ = _locators_doc(tmp_path / "slides" / "locators.json")
+    units = data["units"]
+    assert isinstance(units, list)
+    assert all(unit["kind"] == "slide" for unit in units)
+    for unit in units:
+        assert int(unit["line_start"]) <= int(unit["line_end"])
+        assert _slice_lines(doc.md, unit).startswith("## ")
+    selected = read(source, slides="2", out=tmp_path / "slides-selected")
+    assert [(loc.kind, loc.index) for loc in selected.locators] == [("slide", 2)]
+
+
+def test_read_xlsx_writes_sheet_locators(tmp_path: Path) -> None:
+    source = make_xlsx(tmp_path / "book.xlsx")
+    doc = read(source)
+    assert len(doc.locators) == 1
+    locator = doc.locators[0]
+    assert locator.kind == "sheet"
+    assert locator.index == 1
+    assert locator.name
+    assert "## " in _slice_lines(doc.md, locator.to_dict())
+    data, _ = _locators_doc(tmp_path / "book" / "locators.json")
+    units = data["units"]
+    assert isinstance(units, list)
+    assert units[0]["name"] == locator.name
+
+
+def test_read_markdown_has_no_locators_file(tmp_path: Path) -> None:
+    source = tmp_path / "note.md"
+    source.write_text("# Title\n\nText\n", encoding="utf-8")
+    doc = read(source)
+    assert doc.locators == ()
+    assert not (tmp_path / "note" / "locators.json").exists()

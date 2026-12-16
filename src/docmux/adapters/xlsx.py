@@ -9,6 +9,7 @@ from openpyxl import load_workbook
 
 from docmux.adapters.base import ReadOptions
 from docmux.errors import CorruptDocument, DocmuxError
+from docmux.locators import compose_segments
 from docmux.losses import make_loss
 from docmux.model import Document, Loss, Manifest
 
@@ -68,7 +69,8 @@ class XlsxAdapter:
 
             merged_total = 0
             formulas_total = 0
-            parts: list[str] = []
+            segments: list[tuple[str, int, str | None, str]] = []
+            sheet_indices = {sheet_name: idx for idx, sheet_name in enumerate(names, start=1)}
             for name in selected:
                 values_ws = values_wb[name]
                 formulas_ws = formulas_wb[name]
@@ -91,11 +93,12 @@ class XlsxAdapter:
                     rows.append([_cell_text(value) for value in row])
                 if truncated:
                     warnings.append(f"sheet '{name}' is truncated at {options.max_rows} rows")
-                parts.append(f"## {name}")
+                sheet_parts = [f"## {name}"]
                 table = _table_markdown(rows)
                 if table:
-                    parts.append(table)
-            md = "\n\n".join(parts).strip("\n") + "\n"
+                    sheet_parts.append(table)
+                segments.append(("sheet", sheet_indices[name], name, "\n\n".join(sheet_parts)))
+            md, locators = compose_segments(segments)
         finally:
             values_wb.close()
             formulas_wb.close()
@@ -133,4 +136,4 @@ class XlsxAdapter:
             losses=losses,
             warnings=warnings,
         )
-        return Document(md=md, assets=[], manifest=manifest, path=path)
+        return Document(md=md, assets=[], manifest=manifest, path=path, locators=locators)

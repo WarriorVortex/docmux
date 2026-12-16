@@ -17,6 +17,26 @@ class Asset:
 
 
 @dataclass(frozen=True)
+class Locator:
+    kind: str
+    index: int
+    line_start: int
+    line_end: int
+    name: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "kind": self.kind,
+            "index": self.index,
+            "line_start": self.line_start,
+            "line_end": self.line_end,
+        }
+        if self.name is not None:
+            data["name"] = self.name
+        return data
+
+
+@dataclass(frozen=True)
 class Loss:
     code: str
     severity: str
@@ -49,6 +69,7 @@ class Document:
     path: Path | None = None
     out: Path | None = None
     skipped: bool = False
+    locators: tuple[Locator, ...] = ()
 
 
 @dataclass(frozen=True)

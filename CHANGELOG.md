@@ -5,6 +5,21 @@
 
 ## [Unreleased]
 
+## [0.10.0.dev0] - 2026-12-16
+
+### Added
+
+- `read` writes optional `locators.json` (`docmux/locators/1`) for PDF, PPTX
+  and XLSX: 1-based inclusive line ranges for pages, slides and sheets with
+  optional sheet names;
+- `manifest.output` records `locators` and `locators_sha256`; idempotency
+  checks include the sidecar;
+- tests for page/slide/sheet mappings and locators tamper detection.
+
+### Changed
+
+- version bumped to `0.10.0.dev0`.
+
 ## [0.9.1.dev0] - 2026-12-15
 
 ### Fixed
