@@ -12,6 +12,8 @@ docmux read SOURCE [-o DIR] [--assets NAME] [--adapter NAME]
 
 - Вход: docx, odt, html/htm, rtf, epub, pptx, xlsx, pdf, md.
 - Выход: `<stem>.md`, `assets/`, `manifest.json`.
+- Для PDF, PPTX и XLSX дополнительно пишется `locators.json` (`docmux/locators/1`):
+  1-базные диапазоны строк для страниц, слайдов и листов; Markdown не меняется.
 - По умолчанию `-o` — `<каталог входа>/<stem>/`.
 - `--no-images` → потери `images.skipped`.
 - `--quality high` для pdf включает docling (extra `[pdf-layout]`).

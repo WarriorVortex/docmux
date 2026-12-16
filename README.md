@@ -11,7 +11,7 @@ release.
 
 | Command | Purpose |
 |---|---|
-| `read` | Convert docx, odt, html/htm, rtf, epub, pptx, xlsx, pdf and md to Markdown, `assets/` and `manifest.json` |
+| `read` | Convert docx, odt, html/htm, rtf, epub, pptx, xlsx, pdf and md to Markdown, `assets/`, `manifest.json` and optional `locators.json` |
 | `create` | Build docx, html, odt, rtf, epub, pptx and pdf from Markdown |
 | `check` | Validate integrity, Markdown dialect and docx formatting (profile) |
 | `inspect` | Inspect docx structure, styles, layout, tables, media and math |
@@ -30,7 +30,8 @@ Supported read formats:
 
 Generated outputs:
 
-- `read`: `<stem>.md`, `assets/`, `manifest.json`;
+- `read`: `<stem>.md`, `assets/`, `manifest.json`, optional `locators.json`
+  (page/slide/sheet line ranges for PDF, PPTX and XLSX);
 - `create`: the requested document format;
 - `check`: a validation report (`--json` for machine-readable output);
 - `edit`: a new docx or an updated file with a `.bak` backup.
@@ -145,6 +146,9 @@ docmux read SOURCE [-o DIR] [--assets NAME] [--adapter NAME]
 - OCR uses `--psm 6` by default. Set `DOCMUX_OCR_PSM=3` for pages with columns.
 - Tesseract is located through `DOCMUX_TESSERACT`, `PATH`, and common install
   locations.
+- For PDF, PPTX and XLSX, `read` also writes `locators.json`
+  (`docmux/locators/1`) with 1-based inclusive line ranges for each page, slide
+  or sheet. Markdown is not changed; `check` and `create` ignore the sidecar.
 - Losses and warnings are recorded in the terminal summary and `manifest.json`.
 
 ### `create`
