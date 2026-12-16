@@ -84,7 +84,7 @@ def _rewrite_images(
         if src_match is None:
             return match.group(0)
         src = src_match.group(1)
-        if not options.images:
+        if options.images == "none":
             skipped += 1
             return ""
         target = _resolve_media(src, index)
@@ -108,7 +108,7 @@ def _rewrite_images(
                 return match.group(0)
             external += 1
             return match.group(0)
-        if not options.images:
+        if options.images == "none":
             skipped += 1
             return ""
         target = _resolve_media(src, index)
@@ -210,7 +210,7 @@ class PandocAdapter:
                 "-o",
                 str(output_md),
             ]
-            if options.images:
+            if options.images != "none":
                 command += ["--extract-media", str(media_dir)]
             if reader == "docx":
                 command += ["--track-changes", options.track_changes]
@@ -243,7 +243,7 @@ class PandocAdapter:
         if skipped:
             losses.append(
                 make_loss(
-                    "images.skipped",
+                    "images.disabled",
                     count=skipped,
                     message="image extraction is disabled",
                 )

@@ -261,7 +261,7 @@ def test_read_no_images(tmp_path: Path) -> None:
     assert doc.assets == []
     assert "![" not in doc.md
     codes = [loss.code for loss in doc.manifest.losses]
-    assert "images.skipped" in codes
+    assert "images.disabled" in codes
     assert not (tmp_path / "report" / "assets").exists() or not any(
         (tmp_path / "report" / "assets").iterdir()
     )
@@ -350,7 +350,7 @@ def test_read_pdf_no_images(tmp_path: Path) -> None:
     doc = read(source, images=False)
     assert doc.assets == []
     assert "![" not in doc.md
-    skipped = next(loss for loss in doc.manifest.losses if loss.code == "images.skipped")
+    skipped = next(loss for loss in doc.manifest.losses if loss.code == "images.disabled")
     assert skipped.count == 1
 
 
@@ -572,3 +572,109 @@ def test_read_markdown_has_no_locators_file(tmp_path: Path) -> None:
     doc = read(source)
     assert doc.locators == ()
     assert not (tmp_path / "note" / "locators.json").exists()
+
+
+def _make_pdf_with_image_only_page(path: Path) -> Path:
+    buffer = io.BytesIO()
+    Image.new("RGB", (60, 40), (20, 120, 220)).save(buffer, format="JPEG")
+    image_bytes = buffer.getvalue()
+    text_content = b"BT /F1 12 Tf 72 720 Td (Text page) Tj ET"
+    image_content = b"q 612 0 0 792 0 0 cm /Im1 Do Q"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 7 0 R >> >> >>",
+        b"<< /Length "
+        + str(len(text_content)).encode()
+        + b" >>\nstream\n"
+        + text_content
+        + b"\nendstream",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R "
+        b"/Resources << /XObject << /Im1 8 0 R >> >> >>",
+        b"<< /Length "
+        + str(len(image_content)).encode()
+        + b" >>\nstream\n"
+        + image_content
+        + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Type /XObject /Subtype /Image /Width 60 /Height 40 /ColorSpace /DeviceRGB "
+        b"/BitsPerComponent 8 /Filter /DCTDecode /Length "
+        + str(len(image_bytes)).encode()
+        + b" >>\nstream\n"
+        + image_bytes
+        + b"\nendstream",
+    ]
+    return _write_pdf(path, objects)
+
+
+def _make_pdf_repeated_background(path: Path) -> Path:
+    buffer = io.BytesIO()
+    Image.new("RGB", (60, 40), (240, 240, 240)).save(buffer, format="JPEG")
+    image_bytes = buffer.getvalue()
+    content1 = b"BT /F1 12 Tf 72 720 Td (First page) Tj ET\nq 612 0 0 792 0 0 cm /Im1 Do Q"
+    content2 = b"BT /F1 12 Tf 72 720 Td (Second page) Tj ET\nq 612 0 0 792 0 0 cm /Im1 Do Q"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 7 0 R >> /XObject << /Im1 8 0 R >> >> >>",
+        b"<< /Length " + str(len(content1)).encode() + b" >>\nstream\n" + content1 + b"\nendstream",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R "
+        b"/Resources << /Font << /F1 7 0 R >> /XObject << /Im1 8 0 R >> >> >>",
+        b"<< /Length " + str(len(content2)).encode() + b" >>\nstream\n" + content2 + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Type /XObject /Subtype /Image /Width 60 /Height 40 /ColorSpace /DeviceRGB "
+        b"/BitsPerComponent 8 /Filter /DCTDecode /Length "
+        + str(len(image_bytes)).encode()
+        + b" >>\nstream\n"
+        + image_bytes
+        + b"\nendstream",
+    ]
+    return _write_pdf(path, objects)
+
+
+def test_read_pdf_images_modes_extract_image_only_page(tmp_path: Path) -> None:
+    source = _make_pdf_with_image_only_page(tmp_path / "scan-slide.pdf")
+    hybrid = read(source)
+    assert len(hybrid.assets) == 1
+    assert "![](assets/img-01.jpg)" in hybrid.md
+    assert hybrid.manifest.adapter["options"]["images"] == "hybrid"
+    codes = {loss.code for loss in hybrid.manifest.losses}
+    assert "images.skipped" not in codes
+    assert "images.background" not in codes
+    assert "images.disabled" not in codes
+    all_images = read(source, images="all", out=tmp_path / "all")
+    assert all_images.manifest.adapter["options"]["images"] == "all"
+    assert len(all_images.assets) == 1
+    none = read(source, images="none", out=tmp_path / "none")
+    assert none.assets == []
+    assert "![" not in none.md
+    assert none.manifest.adapter["options"]["images"] == "none"
+    loss = next(loss for loss in none.manifest.losses if loss.code == "images.disabled")
+    assert loss.count == 1
+
+
+def test_read_pdf_hybrid_skips_repeated_background(tmp_path: Path) -> None:
+    source = _make_pdf_repeated_background(tmp_path / "background.pdf")
+    hybrid = read(source)
+    assert hybrid.assets == []
+    assert "![" not in hybrid.md
+    loss = next(loss for loss in hybrid.manifest.losses if loss.code == "images.background")
+    assert loss.count == 2
+    all_images = read(source, images="all", out=tmp_path / "all")
+    assert len(all_images.assets) == 1
+    assert "![](assets/img-01.jpg)" in all_images.md
+    codes = {loss.code for loss in all_images.manifest.losses}
+    assert "images.background" not in codes
+
+
+def test_read_pptx_images_modes(tmp_path: Path) -> None:
+    source = make_pptx(tmp_path / "slides.pptx")
+    all_images = read(source)
+    assert len(all_images.assets) == 1
+    none = read(source, images="none", out=tmp_path / "none")
+    assert none.assets == []
+    assert "![" not in none.md
+    loss = next(loss for loss in none.manifest.losses if loss.code == "images.disabled")
+    assert loss.count == 1

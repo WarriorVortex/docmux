@@ -13,7 +13,7 @@ class ReadOptions:
     pages: str | None = None
     slides: str | None = None
     sheets: tuple[str, ...] | None = None
-    images: bool = True
+    images: str = "hybrid"
     track_changes: str = "accept"
     encoding: str = "auto"
     vault: Path | None = None
